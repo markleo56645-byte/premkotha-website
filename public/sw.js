@@ -1,21 +1,31 @@
-/* PremKotha service worker — offline shell + fast repeat visits.
+/* PremKotha service worker — updates must reach phones immediately.
    Rules: never cache /api or /admin (login, coin, VIP stay live);
-   posters/icons cache-first; pages network-first with shell fallback. */
-const VERSION = "premkotha-v3";
-const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+   HTML/navigation network-first with no-store (never a stale shell);
+   hashed Next.js assets cache-first; posters/icons cache-first. */
+const VERSION = "premkotha-v5";
+const STATIC_CACHE = VERSION + "-static";
+const IMAGE_CACHE = VERSION + "-images";
+const PAGE_CACHE = VERSION + "-pages";
+const PRECACHE = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
+  // Do NOT precache "/" — a cached shell is what served the old layout.
   e.waitUntil(
-    caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", (e) => {
+  const keep = [STATIC_CACHE, IMAGE_CACHE, PAGE_CACHE];
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => !keep.includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("fetch", (e) => {
@@ -23,15 +33,36 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin")) return;
 
-  // Posters + icons: cache-first (immutable artwork).
-  if (url.pathname.startsWith("/posters/") || url.pathname.startsWith("/icons/")) {
+  // HTML / navigation: always network-first, bypassing HTTP cache, so a
+  // new deploy (new CSS/JS hashes) is picked up on the very next open.
+  // Cached copy is only an offline fallback.
+  if (e.request.mode === "navigate" || e.request.destination === "document") {
     e.respondWith(
-      caches.match(e.request).then(
+      fetch(e.request, { cache: "no-store" })
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(PAGE_CACHE).then((c) => c.put("/", copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match("/", { cacheName: PAGE_CACHE }))
+    );
+    return;
+  }
+
+  // Hashed Next.js build assets: immutable by name, cache-first is safe
+  // and a new deploy references new hashes from the fresh HTML.
+  if (url.pathname.startsWith("/_next/static/")) {
+    e.respondWith(
+      caches.match(e.request, { cacheName: STATIC_CACHE }).then(
         (hit) =>
           hit ||
           fetch(e.request).then((res) => {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(e.request, copy));
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(STATIC_CACHE).then((c) => c.put(e.request, copy));
+            }
             return res;
           })
       )
@@ -39,16 +70,27 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Pages: network-first, fall back to cached shell when offline.
-  if (e.request.mode === "navigate") {
+  // Posters + icons: cache-first (immutable artwork).
+  if (url.pathname.startsWith("/posters/") || url.pathname.startsWith("/icons/")) {
     e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put("/", copy));
-          return res;
-        })
-        .catch(() => caches.match("/"))
+      caches.match(e.request, { cacheName: IMAGE_CACHE }).then(
+        (hit) =>
+          hit ||
+          fetch(e.request).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(IMAGE_CACHE).then((c) => c.put(e.request, copy));
+            }
+            return res;
+          })
+      )
     );
+    return;
   }
+
+  // Everything else same-origin (manifest, ads.txt, RSC payloads, …):
+  // network-first so nothing stale is ever served while online.
+  e.respondWith(
+    fetch(e.request, { cache: "no-store" }).catch(() => caches.match(e.request))
+  );
 });
