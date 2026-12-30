@@ -54,6 +54,9 @@ export interface UserState {
   progress: Record<string, number>;
   checkinDay: number;
   lastCheckin: string | null;
+  /** Rewarded-ad coin grants today (Dhaka date) — daily cap anti-farm. */
+  adCoinDay?: string | null;
+  adCoinCount?: number;
 }
 
 export interface Account {

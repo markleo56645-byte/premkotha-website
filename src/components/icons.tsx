@@ -44,6 +44,9 @@ export const Icon = {
   list: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>
   ),
+  volume: (muted = false) => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z" fill="currentColor" stroke="none" />{muted ? <path d="m16 9 5 6M21 9l-5 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}</svg>
+  ),
   flame: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{ color: "#fb7185", verticalAlign: "-3px" }}><path d="M12 22c4.4 0 7.5-3 7.5-7.2 0-3.1-1.9-5.4-3.4-7.2-.4 1-1 1.9-1.9 2.6C14 7.4 13 4.4 10.2 2c.3 3-.6 5-1.9 6.8C7 10.6 5.5 12.3 5.5 14.8 5.5 19 8.6 22 12 22Z" /></svg>
   ),

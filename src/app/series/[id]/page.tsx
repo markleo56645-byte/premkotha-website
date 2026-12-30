@@ -12,7 +12,7 @@ export async function generateMetadata(
 ): Promise<Metadata> {
   const { id } = await params;
   const db = await readDb();
-  const s = db.series.find((x) => x.id === id);
+  const s = db.series.find((x) => x.id === id && x.published);
   if (!s) return { title: "PremKotha" };
   return {
     title: `${s.titleBn} — PremKotha (প্রেমকথা)`,
@@ -35,7 +35,7 @@ export default async function SeriesPage(
 
   return (
     <div className="admin-wrap" style={{ maxWidth: 640 }}>
-      <Logo size={36} />
+      <Link href="/" aria-label="PremKotha home"><Logo size={36} /></Link>
       <div className="banner" style={{ background: s.posterGradient, marginTop: 24, minHeight: 320 }}>
         {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={s.titleBn} width={720} height={960} decoding="async" />}
         <div className="banner-shade" />
@@ -46,7 +46,7 @@ export default async function SeriesPage(
       <p style={{ color: "var(--muted)", lineHeight: 1.8, fontSize: 16 }}>{s.hookBn}</p>
       <p style={{ color: "var(--muted2)", lineHeight: 1.8, marginTop: 8 }}>{s.hookHi}</p>
       <p style={{ marginTop: 16, fontWeight: 700 }}>
-        {s.episodes.length} পর্ব · {s.genreBn} · প্রথম {s.freeEpisodes} পর্ব ফ্রি
+        {String(s.episodes.length).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])} পর্ব · {s.genreBn} · প্রথম {String(s.freeEpisodes).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])} পর্ব ফ্রি
       </p>
       <Link href={`/?play=${s.id}:1`} className="primary-btn"
         style={{ display: "block", textAlign: "center", marginTop: 22 }}>

@@ -144,3 +144,20 @@ Mark-এর নির্দেশে (2026-12-30) ওয়েবসাইটক
   পেরোলে খরচ। কোড তৈরি, শুধু account/key বসানো বাকি।
 - **আসল ড্রামা পর্ব:** আলাদা chat-এ তৈরি হচ্ছে; এলে admin দিয়ে URL
   বসালেই চলবে।
+
+## v7 — পুরো ওয়েবসাইট audit + update / Full audit update
+
+- সব পর্দা (splash, home feed, discover/search, series sheet, player, unlock,
+  rewards/check-in/coin/VIP/payment, profile/login/register/Google, admin,
+  privacy, SEO series page, install banner) ফোনের 360/390/430px মাপে যাচাই।
+- Following খালি থাকলে সঠিক empty state; feed-এ শুধু চলমান slide-এর video লোড হয়।
+- Player: video error + retry, seek slider + সময়, শব্দ on/off, ভুল auto-next বন্ধ।
+- Payment: মোবাইল নম্বর/TrxID যাচাই, VIP বেছে নিলে payment অংশে নিয়ে যায়,
+  যে মাধ্যমে নম্বর বসানো আছে সেটাই আগে বেছে থাকে।
+- Check-in বাংলাদেশের তারিখে; বিজ্ঞাপন-coin দিনে সর্বোচ্চ ১০ বার।
+- Google login-এ state যাচাই + verified email; admin password production-এ
+  শুধু ADMIN_PASSWORD env থেকে (কোনো default নেই)।
+- ভাষা পছন্দ মনে থাকে; load ব্যর্থ হলে retry বোতাম; sheet-এ বন্ধ বোতাম;
+  বড় tap target ও keyboard focus দেখা যায়।
+- Service worker v7 (`premkotha-v7`) — layout বদলালে VERSION ও SW_VERSION
+  একসঙ্গে বাড়াতে হবে।

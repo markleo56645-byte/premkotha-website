@@ -12,6 +12,7 @@ export default function AdminPage() {
   const [series, setSeries] = useState<Series[]>([]);
   const [payments, setPayments] = useState<PaymentRequest[]>([]);
   const [msg, setMsg] = useState("");
+  const [msgErr, setMsgErr] = useState(false);
   const [form, setForm] = useState({
     titleBn: "", titleHi: "", hookBn: "", hookHi: "",
     genreBn: "প্রেম", genreHi: "प्रेम", lang: "bn",
@@ -24,6 +25,7 @@ export default function AdminPage() {
   const [manageId, setManageId] = useState("");
   const [posterDraft, setPosterDraft] = useState<Record<string, string>>({});
   const [epDraft, setEpDraft] = useState<Record<string, string>>({});
+  const [subDraft, setSubDraft] = useState<Record<string, { bn: string; hi: string }>>({});
 
   const headers = useCallback(
     () => ({ "Content-Type": "application/json", "x-admin-password": password }),
@@ -32,7 +34,11 @@ export default function AdminPage() {
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/series", { headers: headers() });
-    if (!res.ok) return;
+    if (!res.ok) {
+      if (res.status === 401) { setAuthed(false); sessionStorage.removeItem("premkotha-admin"); }
+      else { setMsg("Load হলো না — আবার চেষ্টা করুন"); setMsgErr(true); }
+      return;
+    }
     const data = await res.json();
     setSeries(data.series);
     setPayments(data.payments);
@@ -43,7 +49,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     const saved = sessionStorage.getItem("premkotha-admin");
-    if (saved) setPassword(saved);
+    if (saved) { setPassword(saved); setAuthed(true); }
   }, []);
 
   async function login() {
@@ -62,7 +68,8 @@ export default function AdminPage() {
   async function patch(body: object) {
     const res = await fetch("/api/admin/series", { method: "PATCH", headers: headers(), body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) setMsg(`Error: ${data.error ?? res.status}`);
+    if (!res.ok) { setMsg(`Error: ${data.error ?? res.status}`); setMsgErr(true); }
+    else setMsgErr(false);
     load();
     return res.ok;
   }
@@ -87,15 +94,18 @@ export default function AdminPage() {
       patch({ seriesId, posterUrl: dataUrl }).then((ok) =>
         ok && setMsg("Poster বসেছে।"));
     };
+    img.onerror = () => { URL.revokeObjectURL(url); setMsg("ছবি পড়া গেল না"); setMsgErr(true); };
     img.src = url;
   }
 
   async function addSeries() {
+    if (!form.titleBn.trim()) { setMsg("সিরিজের বাংলা নাম দিন"); setMsgErr(true); return; }
     const res = await fetch("/api/admin/series", {
       method: "POST", headers: headers(), body: JSON.stringify(form),
     });
     const data = await res.json();
     setMsg(res.ok ? `সিরিজ যোগ হয়েছে: ${data.series.titleBn}` : `Error: ${data.error}`);
+    setMsgErr(!res.ok);
     if (res.ok) load();
   }
 
@@ -106,6 +116,7 @@ export default function AdminPage() {
     });
     const data = await res.json();
     setMsg(res.ok ? "পর্ব যোগ হয়েছে" : `Error: ${data.error}`);
+    setMsgErr(!res.ok);
     if (res.ok) load();
   }
 
@@ -140,16 +151,19 @@ export default function AdminPage() {
       <p className="admin-sub">সিরিজ/পর্ব যোগ করুন, ফ্রি পর্ব ঠিক করুন, publish করুন, bKash/Nagad payment অনুমোদন করুন।
         <br />Database: <b>{dbMode === "postgres" ? "PostgreSQL (স্থায়ী)" : "JSON (শুধু local পরীক্ষা)"}</b>
         {" "}· Account: {stats.accounts} · অতিথি: {stats.guests} · Pending payment: {stats.pendingPayments}</p>
-      {msg && <p style={{ color: "#4ade80", marginBottom: 16, fontWeight: 600 }}>{msg}</p>}
+      {msg && <p role="status" style={{ color: msgErr ? "var(--pink2)" : "#4ade80", marginBottom: 16, fontWeight: 600 }}>{msg}</p>}
+      <button className="small-btn" style={{ marginBottom: 16 }} onClick={() => {
+        sessionStorage.removeItem("premkotha-admin"); setAuthed(false); setPassword("");
+      }}>Logout</button>
 
       <div className="admin-card">
         <h2>দাম ও payment নম্বর / Prices &amp; payment numbers</h2>
         <div className="form-grid">
           <div><label className="fl">VIP দাম (৳/মাস)</label>
-            <input className="field" type="number" value={settings.vipPriceBdt}
+            <input className="field" type="number" min={0} value={settings.vipPriceBdt}
               onChange={(e) => setSettings({ ...settings, vipPriceBdt: Number(e.target.value) })} /></div>
           <div><label className="fl">বিজ্ঞাপনে coin (প্রতিবার)</label>
-            <input className="field" type="number" value={settings.adCoinReward}
+            <input className="field" type="number" min={0} value={settings.adCoinReward}
               onChange={(e) => setSettings({ ...settings, adCoinReward: Number(e.target.value) })} /></div>
           <div><label className="fl">আপনার bKash নম্বর (দর্শক এই নম্বরে টাকা পাঠাবে)</label>
             <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.bkashNumber}
@@ -181,6 +195,17 @@ export default function AdminPage() {
               }} /></div>
           </div>
         ))}
+        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Check-in coin (দিন ১–৭)</h3>
+        <div className="form-grid">
+          {settings.checkinRewards.map((r, i) => (
+            <div key={i}><label className="fl">দিন {i + 1}</label>
+              <input className="field" type="number" min={0} value={r} onChange={(e) => {
+                const checkinRewards = [...settings.checkinRewards];
+                checkinRewards[i] = Number(e.target.value);
+                setSettings({ ...settings, checkinRewards });
+              }} /></div>
+          ))}
+        </div>
         <button className="primary-btn" style={{ marginTop: 8 }} onClick={saveSettings}>
           Settings সেভ করুন
         </button>
@@ -267,6 +292,19 @@ export default function AdminPage() {
                     onClick={() => patch({ action: "updateEpisode", seriesId: s.id, episode: ep.n, videoUrl: epDraft[key] ?? ep.videoUrl })
                       .then((ok) => ok && setMsg(`পর্ব ${ep.n}-এর ভিডিও বসেছে।`))}>
                     সেভ
+                  </button>
+                  <input className="field" placeholder="Subtitle (বাংলা)" aria-label={`পর্ব ${ep.n} বাংলা subtitle`}
+                    value={subDraft[key]?.bn ?? ep.subtitleBn}
+                    onChange={(e) => setSubDraft({ ...subDraft, [key]: { bn: e.target.value, hi: subDraft[key]?.hi ?? ep.subtitleHi } })} />
+                  <input className="field" placeholder="Subtitle (हिन्दी)" aria-label={`পর্ব ${ep.n} Hindi subtitle`}
+                    value={subDraft[key]?.hi ?? ep.subtitleHi}
+                    onChange={(e) => setSubDraft({ ...subDraft, [key]: { bn: subDraft[key]?.bn ?? ep.subtitleBn, hi: e.target.value } })} />
+                  <button className="small-btn"
+                    onClick={() => patch({ action: "updateEpisode", seriesId: s.id, episode: ep.n,
+                      subtitleBn: subDraft[key]?.bn ?? ep.subtitleBn,
+                      subtitleHi: subDraft[key]?.hi ?? ep.subtitleHi })
+                      .then((ok) => ok && setMsg(`পর্ব ${ep.n}-এর subtitle বসেছে।`))}>
+                    Subtitle সেভ
                   </button>
                 </div>
               );
