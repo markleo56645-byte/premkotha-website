@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
-import { readDb, isVipActive } from "@/lib/store";
+import { readDb, writeDb, resolveActor, isVipActive, publicUser, googleEnabled, dbMode } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-/** Public catalogue + sample-user state. Locked episode video URLs are
- *  withheld server-side; the client only receives them after unlock. */
+/** Public catalogue + current viewer (account or guest) + site settings.
+ *  Locked episode video URLs are withheld server-side. */
 export async function GET(req: Request) {
   const db = await readDb();
+  const actor = resolveActor(db, req);
+  if (actor.setCookie) await writeDb(db); // persist new guest
   const lang = new URL(req.url).searchParams.get("lang");
-  const vip = isVipActive(db);
+  const vip = isVipActive(actor.state);
   const series = db.series
     .filter((x) => x.published)
     .filter((x) => !lang || x.lang === lang)
@@ -16,11 +18,17 @@ export async function GET(req: Request) {
       ...x,
       episodes: x.episodes.map((ep) => {
         const open =
-          ep.n <= x.freeEpisodes ||
-          vip ||
-          db.user.unlocked.includes(`${x.id}:${ep.n}`);
+          ep.n <= x.freeEpisodes || vip ||
+          actor.state.unlocked.includes(`${x.id}:${ep.n}`);
         return { ...ep, videoUrl: open ? ep.videoUrl : "", locked: !open };
       }),
     }));
-  return NextResponse.json({ series, user: db.user, vip });
+  const res = NextResponse.json({
+    series, user: publicUser(actor), vip,
+    settings: db.settings,
+    googleEnabled: googleEnabled(),
+    dbMode: dbMode(),
+  });
+  if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+  return res;
 }
