@@ -17,6 +17,11 @@ export async function generateMetadata(
   return {
     title: `${s.titleBn} — PremKotha (প্রেমকথা)`,
     description: `${s.hookBn} ${s.episodes.length} পর্ব, প্রথম ${s.freeEpisodes} পর্ব ফ্রি। PremKotha-তে দেখুন।`,
+    openGraph: {
+      title: `${s.titleBn} — PremKotha`,
+      description: s.hookBn,
+      images: s.posterUrl ? [{ url: s.posterUrl }] : [],
+    },
   };
 }
 
@@ -31,7 +36,9 @@ export default async function SeriesPage(
   return (
     <div className="admin-wrap" style={{ maxWidth: 640 }}>
       <Logo size={36} />
-      <div className="banner" style={{ background: s.posterGradient, marginTop: 24, minHeight: 220 }}>
+      <div className="banner" style={{ background: s.posterGradient, marginTop: 24, minHeight: 320 }}>
+        {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={s.titleBn} />}
+        <div className="banner-shade" />
         <span className="badge free" style={{ alignSelf: "flex-start" }}>FREE</span>
         <div className="b-title">{s.titleBn}</div>
         <div className="b-sub">{s.titleHi}</div>
