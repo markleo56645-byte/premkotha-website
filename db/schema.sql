@@ -47,3 +47,12 @@ CREATE TABLE IF NOT EXISTS pk_settings (
   key TEXT PRIMARY KEY,        -- 'main'
   data JSONB NOT NULL          -- VIP/coin prices, bKash/Nagad numbers, rewards
 );
+
+-- Indexes (v3): catalogue order, session lookup/expiry, payment lists.
+CREATE INDEX IF NOT EXISTS pk_series_pub_lang_ord ON pk_series (published, lang, ord);
+CREATE INDEX IF NOT EXISTS pk_sessions_account ON pk_sessions (account_id);
+CREATE INDEX IF NOT EXISTS pk_sessions_expires ON pk_sessions (expires_at);
+CREATE INDEX IF NOT EXISTS pk_payments_owner ON pk_payments (owner_id);
+CREATE INDEX IF NOT EXISTS pk_payments_status_created ON pk_payments (status, created_at);
+CREATE INDEX IF NOT EXISTS pk_payments_trx ON pk_payments (trx_id);
+CREATE INDEX IF NOT EXISTS pk_guests_updated ON pk_guests (updated_at);
