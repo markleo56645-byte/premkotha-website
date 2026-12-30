@@ -342,7 +342,11 @@ export function parseCookies(req: Request): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of (req.headers.get("cookie") ?? "").split(";")) {
     const i = part.indexOf("=");
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const raw = part.slice(i + 1).trim();
+      try { out[part.slice(0, i).trim()] = decodeURIComponent(raw); }
+      catch { out[part.slice(0, i).trim()] = raw; } // malformed cookie must not 500
+    }
   }
   return out;
 }
@@ -446,11 +450,24 @@ export function canWatch(db: Db, state: UserState, seriesId: string, episode: nu
   return state.unlocked.includes(episodeKey(seriesId, episode));
 }
 
-export function checkAdmin(req: Request): boolean {
-  const expected = process.env.ADMIN_PASSWORD || "premkotha-admin";
-  const given = req.headers.get("x-admin-password") ?? "";
+/** Admin password: env var in production; local default only for dev. */
+export function adminPassword(): string {
+  return process.env.ADMIN_PASSWORD ||
+    (process.env.NODE_ENV === "production" ? "" : "premkotha-admin");
+}
+export function checkAdminPassword(given: string): boolean {
+  const expected = adminPassword();
+  if (!expected || !given) return false;
   const a = Buffer.from(given), b = Buffer.from(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+export function checkAdmin(req: Request): boolean {
+  return checkAdminPassword(req.headers.get("x-admin-password") ?? "");
+}
+
+/** Today's date in Bangladesh (viewers' timezone), YYYY-MM-DD. */
+export function todayDhaka(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 }
 
 export function googleEnabled(): boolean {
