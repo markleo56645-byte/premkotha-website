@@ -1,11 +1,13 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Logo, LogoMark } from "./icons";
-import VideoPlayer from "./VideoPlayer";
+import dynamic from "next/dynamic";
+// Code-split heavy pieces: player + rewarded-ad load on demand.
+const VideoPlayer = dynamic(() => import("./VideoPlayer"), { ssr: false });
 import { strings, num } from "@/lib/i18n";
 import { AD_UNLOCK_SECONDS, defaultSettings } from "@/lib/types";
 import type { Lang, Series, Settings } from "@/lib/types";
-import RewardedAd from "./RewardedAd";
+const RewardedAd = dynamic(() => import("./RewardedAd"), { ssr: false });
 
 /** Viewer state as sent by the API (account or guest). */
 export interface ViewerState {
@@ -299,7 +301,7 @@ function HomeFeed(props: {
           return (
             <section className="slide" key={s.id}>
               <div className="poster-fill" style={{ background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} />}
+                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
               </div>
               {epData?.videoUrl && (
                 <VideoPlayer src={epData.videoUrl} muted loop />
@@ -355,7 +357,7 @@ function PosterCard({ s, lang, L, rank, onClick }: {
   return (
     <div className="poster-card" onClick={onClick}>
       <div className="poster" style={{ background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} loading="lazy" />}
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
         <div className="poster-shade" />
         {s.freeEpisodes > 0 && <span className="badge free">{L.free}</span>}
         {rank !== undefined && <span className="rank">{num(rank, lang)}</span>}
@@ -403,7 +405,7 @@ function Discover(props: {
       {featured && !query && chip === "all" && (
         <div className="banner" style={{ background: featured.posterGradient }}
           onClick={() => props.onOpenSheet(featured)}>
-          {featured.posterUrl && <img className="banner-img" src={featured.posterUrl} alt={title(featured, lang)} />}
+          {featured.posterUrl && <img className="banner-img" src={featured.posterUrl} alt={title(featured, lang)} width={720} height={960} decoding="async" fetchPriority="high" />}
           <div className="banner-shade" />
           <span className="badge vip" style={{ alignSelf: "flex-start" }}>{L.vipPremiere}</span>
           <div className="b-title">{title(featured, lang)}</div>
@@ -470,7 +472,7 @@ function SeriesSheet(props: {
         <div className="grab" />
         <div className="sheet-head">
           <div className="poster" style={{ background: s.posterGradient }}>
-            {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} />}
+            {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
             <div className="poster-shade" />
             <div className="p-title">{title(s, lang)}</div>
           </div>
@@ -599,7 +601,7 @@ function Player(props: {
   return (
     <div className="player">
       <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} />}
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
       </div>
       {src && (
         <VideoPlayer src={src} autoPlay videoRef={videoRef}
@@ -846,7 +848,7 @@ function Profile(props: {
           {continueWatching.map(({ s, ep }) => (
             <div key={s.id} className="poster-card" onClick={() => props.onWatch(s, ep)}>
               <div className="poster" style={{ background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} loading="lazy" />}
+                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
                 <div className="poster-shade" />
                 <div className="p-title">{title(s, lang)}</div>
               </div>

@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef } from "react";
-import Hls from "hls.js";
 
 /**
  * HLS-ready player: .m3u8 streams play through hls.js (native HLS on
@@ -32,20 +31,28 @@ export default function VideoPlayer({
   useEffect(() => {
     const video = ref.current;
     if (!video || !src) return;
-    let hls: Hls | null = null;
+    let hls: { destroy: () => void } | null = null;
+    let cancelled = false;
     if (src.includes(".m3u8")) {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = src;
-      } else if (Hls.isSupported()) {
-        hls = new Hls({ maxBufferLength: 30 });
-        hls.loadSource(src);
-        hls.attachMedia(video);
+      } else {
+        // Code-split: hls.js (~120KB) loads only when an HLS stream
+        // actually plays, not with the first page.
+        import("hls.js").then(({ default: Hls }) => {
+          if (cancelled || !Hls.isSupported()) return;
+          const inst = new Hls({ maxBufferLength: 30, capLevelToPlayerSize: true });
+          hls = inst;
+          inst.loadSource(src);
+          inst.attachMedia(video);
+        }).catch(() => {});
       }
     } else {
       video.src = src;
     }
     if (autoPlay) video.play().catch(() => {});
     return () => {
+      cancelled = true;
       hls?.destroy();
       video.removeAttribute("src");
       video.load();
