@@ -99,3 +99,48 @@ Admin: http://localhost:3000/admin — local password `premkotha-admin`
 | `NEXT_PUBLIC_ADSENSE_CLIENT` / `NEXT_PUBLIC_ADSENSE_REWARDED_SLOT` | AdSense বিজ্ঞাপন |
 | `VIDEO_CDN_BASE` | ভিডিও CDN base (ঐচ্ছিক) |
 | `PORT` | Render নিজে দেয় |
+
+## v3 — বড় ড্রামা সাইটের মান (ফ্রি অংশ) / Big-site standard, free parts
+
+Mark-এর নির্দেশে (2026-12-30) ওয়েবসাইটকে আসল বড় ড্রামা সাইটের
+প্রযুক্তি-মানে তোলা হলো, যা ফ্রি-তে করা যায় সবটুকু:
+
+- **গতি:** gzip/brotli compression, poster/icon-এ ১ বছরের immutable
+  cache header, ছবির AVIF/WebP + ফোন-মাপের variant সেটিং, AdSense/CDN-এ
+  preconnect, player (hls.js) ও rewarded-ad code-split — প্রথম পাতা হালকা।
+- **ভিডিও CDN-প্রস্তুত:** পর্বের URL আপেক্ষিক পথ (`b1/ep-01.m3u8`) রাখলেই
+  `VIDEO_CDN_BASE` থেকে চলবে। `VIDEO_CDN_SIGNING_KEY` বসালে দর্শককে
+  দেওয়া CDN link স্বাক্ষরিত ও স্বল্পমেয়াদি হয় (BunnyCDN token auth);
+  তালাবদ্ধ পর্বের URL unlock-এর আগে পাঠানোই হয় না — আগের নিয়মই আছে।
+- **Database:** catalogue/session/payment query-তে index, connection
+  pool tuning (`DATABASE_POOL_MAX`, default 10), আর write এখন শুধু
+  বদলানো row-ই লেখে (coin unlock-এ পুরো database আর লেখা হয় না)।
+- **PWA:** ফোনে "Install app" করা যায় — manifest + আসল icon (192/512/
+  maskable), service worker offline shell ও poster cache। `/api` ও
+  `/admin` কখনো cache হয় না, login/coin/VIP সবসময় live।
+- **Health check:** `GET /api/health` — server + database অবস্থা
+  (Render/monitoring-এর জন্য, কোনো গোপন তথ্য নেই)।
+
+### ভিডিও storage/CDN চালু করা (যখন আসল পর্ব আসবে)
+
+দুটো ভালো পথ, দুটোতেই প্রথমে account খুলতে হবে (Mark-এর সিদ্ধান্তে):
+
+1. **Cloudflare R2 + Cloudflare CDN:** R2 bucket-এ পর্ব (.m3u8 + .ts বা
+   .mp4) তুলুন, bucket-এ custom domain/public access যুক্ত করুন, সেই
+   ঠিকানা Render Environment-এ `VIDEO_CDN_BASE` বসান। R2-তে egress
+   (download) ফি নেই; storage ফ্রি সীমা পেরোলে টাকা লাগে।
+2. **BunnyCDN (Bunny Stream/Storage):** pull zone বানিয়ে ফাইল তুলুন,
+   `VIDEO_CDN_BASE=https://<zone>.b-cdn.net` বসান। Token Authentication
+   চালু করলে pull-zone-এর token key `VIDEO_CDN_SIGNING_KEY`-তে বসান —
+   VIP link স্বাক্ষরিত হবে। HLS segment-এর জন্য directory token চালু
+   রাখুন। Bunny ব্যবহার অনুযায়ী টাকা নেয় (সস্তা, কিন্তু ফ্রি নয়)।
+
+### যা এখনো টাকা/domain ছাড়া হবে না (সৎ তালিকা)
+
+- **বড়/সবসময়-জাগা server:** Render free ঘুমিয়ে পড়ে (প্রথম খুলতে
+  দেরি)। Paid plan-এ ঘুম বন্ধ + বেশি শক্তি — টাকা লাগবে।
+- **নিজের domain** (premkotha.com): কেনা বাকি, Mark পরে কিনবেন বলেছেন।
+- **CDN account ও ভিডিও storage:** উপরের R2/Bunny account + সীমা
+  পেরোলে খরচ। কোড তৈরি, শুধু account/key বসানো বাকি।
+- **আসল ড্রামা পর্ব:** আলাদা chat-এ তৈরি হচ্ছে; এলে admin দিয়ে URL
+  বসালেই চলবে।

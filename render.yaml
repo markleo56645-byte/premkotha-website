@@ -28,6 +28,9 @@ services:
       # Optional, set later in Render > Environment when ready:
       # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET  (Google sign-in)
       # NEXT_PUBLIC_ADSENSE_CLIENT / NEXT_PUBLIC_ADSENSE_REWARDED_SLOT (ads)
+      # VIDEO_CDN_BASE / VIDEO_CDN_SIGNING_KEY (video CDN, v3)
+      # DATABASE_POOL_MAX (pool size, default 10)
+      # Health check path: /api/health
 databases:
   - name: premkotha-db
     plan: free
