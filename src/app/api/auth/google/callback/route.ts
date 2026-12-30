@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 /** Google OAuth callback: exchange code, fetch profile, create/link account. */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const origin = url.origin;
+  const origin = process.env.APP_URL || process.env.SITE_URL || url.origin;
   const code = url.searchParams.get("code");
   if (!googleEnabled() || !code) {
     return NextResponse.redirect(`${origin}/?tab=profile&auth=google-failed`);
