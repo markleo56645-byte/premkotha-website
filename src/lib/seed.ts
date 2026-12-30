@@ -1,11 +1,12 @@
-import type { Db, Episode, Series } from "./types";
+import type { Db, Episode, Series, UserState } from "./types";
+import { defaultSettings } from "./types";
 
 /**
  * Seed catalogue for v1.
  *
- * IMPORTANT (honest placeholder note):
- * - Series titles/hooks below are original sample titles written for PremKotha.
- * - Posters are CSS gradients, not real drama posters.
+ * - Series titles/hooks below are original titles written for PremKotha.
+ * - Posters are original AI-generated artwork in public/posters/<id>.jpg
+ *   (no text baked in; the UI overlays the title).
  * - Episode videos point to openly available test/sample streams
  *   (Mux test HLS stream + Google sample MP4 bucket) ONLY so the player,
  *   swipe feed and unlock flow can be tested. They are NOT PremKotha dramas.
@@ -35,7 +36,7 @@ function makeEpisodes(count: number, seedOffset: number): Episode[] {
 
 function s(partial: Omit<Series, "episodes"> & { episodeCount: number; seedOffset: number }): Series {
   const { episodeCount, seedOffset, ...rest } = partial;
-  return { ...rest, episodes: makeEpisodes(episodeCount, seedOffset) };
+  return { ...rest, posterUrl: rest.posterUrl ?? `/posters/${rest.id}.jpg`, episodes: makeEpisodes(episodeCount, seedOffset) };
 }
 
 export function seedDb(): Db {
@@ -130,17 +131,25 @@ export function seedDb(): Db {
         views: "६.३ लाख", likes: "५.८ हज़ार", episodeCount: 50, seedOffset: 2,
       }),
     ],
-    user: {
-      name: "অতিথি দর্শক",
-      coins: 60,
-      vipUntil: null,
-      unlocked: [],
-      savedSeries: ["gorib-meyeti"],
-      likedSeries: [],
-      progress: { "gorib-meyeti": 3 },
-      checkinDay: 2,
-      lastCheckin: null,
-    },
+    settings: defaultSettings(),
+    accounts: [],
+    guests: {},
+    sessions: [],
     payments: [],
+  };
+}
+
+/** Fresh viewer state for a new guest or a new account. */
+export function newUserState(name = "অতিথি দর্শক"): UserState {
+  return {
+    name,
+    coins: 60, // welcome coins so a new viewer can try unlocking
+    vipUntil: null,
+    unlocked: [],
+    savedSeries: [],
+    likedSeries: [],
+    progress: {},
+    checkinDay: 0,
+    lastCheckin: null,
   };
 }

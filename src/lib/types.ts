@@ -1,7 +1,7 @@
 export type Lang = "bn" | "hi";
 
 export interface Episode {
-  n: number; // episode number, 1-based
+  n: number;
   titleBn: string;
   titleHi: string;
   /** HLS (.m3u8) or MP4 URL from separate video storage/CDN. */
@@ -19,12 +19,13 @@ export interface Series {
   hookHi: string;
   genreBn: string;
   genreHi: string;
-  lang: Lang; // primary catalogue language
-  /** CSS gradient used as poster placeholder until real posters are uploaded. */
+  lang: Lang;
+  /** Fallback gradient shown behind the poster image while it loads. */
   posterGradient: string;
+  /** Real poster artwork: /posters/<id>.jpg, a URL, or admin-uploaded data URL. */
   posterUrl?: string;
-  freeEpisodes: number; // first N episodes are free
-  coinCost: number; // coins to unlock one locked episode
+  freeEpisodes: number;
+  coinCost: number;
   published: boolean;
   views: string;
   likes: string;
@@ -33,6 +34,8 @@ export interface Series {
 
 export interface PaymentRequest {
   id: string;
+  /** Account id, or "guest:<guestId>" for a guest viewer. */
+  ownerId: string;
   packId: string;
   method: "bkash" | "nagad";
   phone: string;
@@ -44,35 +47,78 @@ export interface PaymentRequest {
 export interface UserState {
   name: string;
   coins: number;
-  vipUntil: string | null; // ISO date or null
-  /** "seriesId:episodeNumber" keys the sample user has unlocked */
+  vipUntil: string | null;
   unlocked: string[];
   savedSeries: string[];
   likedSeries: string[];
-  /** seriesId -> last episode watched */
   progress: Record<string, number>;
-  checkinDay: number; // 0..7
+  checkinDay: number;
   lastCheckin: string | null;
 }
 
-export interface Db {
-  series: Series[];
-  user: UserState;
-  payments: PaymentRequest[];
+export interface Account {
+  id: string;
+  email: string;
+  name: string;
+  /** scrypt "salt:hash" — absent for Google-only accounts. */
+  passwordHash?: string;
+  googleSub?: string;
+  createdAt: string;
+  state: UserState;
+}
+
+export interface Session {
+  /** sha256 of the cookie token; raw token only lives in the cookie. */
+  tokenHash: string;
+  accountId: string;
+  expiresAt: string;
 }
 
 export interface CoinPack {
   id: string;
   coins: number;
   bonus: number;
-  priceBdt: number; // SAMPLE price only — Mark has not approved real pricing
+  priceBdt: number;
 }
 
-export const COIN_PACKS: CoinPack[] = [
+/** Launch prices — Mark can change these anytime in the admin panel. */
+export const DEFAULT_COIN_PACKS: CoinPack[] = [
   { id: "pack-100", coins: 100, bonus: 0, priceBdt: 49 },
   { id: "pack-550", coins: 500, bonus: 50, priceBdt: 199 },
   { id: "pack-1200", coins: 1000, bonus: 200, priceBdt: 399 },
 ];
+export const DEFAULT_VIP_PRICE_BDT = 99;
 
-export const VIP_PRICE_BDT = 99; // SAMPLE price only
-export const AD_UNLOCK_SECONDS = 5; // simulated rewarded-ad length in this v1
+/** Admin-editable site settings, stored in the database. */
+export interface Settings {
+  vipPriceBdt: number;
+  coinPacks: CoinPack[];
+  /** Mark's own numbers, entered by him in admin. Empty = not set yet. */
+  bkashNumber: string;
+  nagadNumber: string;
+  adCoinReward: number;
+  checkinRewards: number[];
+}
+
+export function defaultSettings(): Settings {
+  return {
+    vipPriceBdt: DEFAULT_VIP_PRICE_BDT,
+    coinPacks: DEFAULT_COIN_PACKS.map((p) => ({ ...p })),
+    bkashNumber: "",
+    nagadNumber: "",
+    adCoinReward: 5,
+    checkinRewards: [5, 5, 10, 10, 15, 15, 30],
+  };
+}
+
+export interface Db {
+  series: Series[];
+  settings: Settings;
+  accounts: Account[];
+  guests: Record<string, UserState>;
+  sessions: Session[];
+  payments: PaymentRequest[];
+}
+
+/** Fallback ad countdown when no ad network is configured yet. */
+export const AD_UNLOCK_SECONDS = 5;
