@@ -145,6 +145,16 @@ Mark-এর নির্দেশে (2026-12-30) ওয়েবসাইটক
 - **আসল ড্রামা পর্ব:** আলাদা chat-এ তৈরি হচ্ছে; এলে admin দিয়ে URL
   বসালেই চলবে।
 
+## v8 — আসল short-drama app look / Visual redesign
+
+- Near-black content-first design: feed-এ minimal overlay (circle ছাড়া rail
+  icon), glassy badge/chip, poster-এর নিচে শুধু title (duplicate নেই),
+  ranked poster-এ gold-outline নম্বর, banner-এ play বোতাম।
+- Discover/rewards/VIP/profile/sheet/player/splash/bottom tabs — সব পর্দায়
+  ছোট, premium typography ও spacing; VIP gold card, continue-watching
+  progress bar। Feature/logic অপরিবর্তিত।
+- Service worker v8 (`premkotha-v8`)।
+
 ## v7 — পুরো ওয়েবসাইট audit + update / Full audit update
 
 - সব পর্দা (splash, home feed, discover/search, series sheet, player, unlock,
@@ -159,5 +169,5 @@ Mark-এর নির্দেশে (2026-12-30) ওয়েবসাইটক
   শুধু ADMIN_PASSWORD env থেকে (কোনো default নেই)।
 - ভাষা পছন্দ মনে থাকে; load ব্যর্থ হলে retry বোতাম; sheet-এ বন্ধ বোতাম;
   বড় tap target ও keyboard focus দেখা যায়।
-- Service worker v7 (`premkotha-v7`) — layout বদলালে VERSION ও SW_VERSION
+- Service worker v8 (`premkotha-v8`) — layout বদলালে VERSION ও SW_VERSION
   একসঙ্গে বাড়াতে হবে।
