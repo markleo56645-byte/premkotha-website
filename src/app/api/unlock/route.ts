@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
-import { readDb, writeDb, isVipActive, episodeKey } from "@/lib/store";
+import { readDb, writeDb, resolveActor, isVipActive, episodeKey, publicUser } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Episode unlock — enforced on the server, never trusted from the browser.
- * method: "coin" (deduct coins) | "ad" (rewarded ad watched) | "vip".
- * On success returns the episode video URL (HLS/MP4 from storage/CDN).
- * In production the returned URL should be a short-lived signed CDN link.
+ * method: "coin" (deduct coins) | "ad" (rewarded ad completed) | "vip".
+ * First N episodes are free; VIP opens everything. On success returns the
+ * episode video URL. (In production the URL should be a short-lived
+ * signed CDN link once video storage supports signing.)
  */
 export async function POST(req: Request) {
   const db = await readDb();
+  const actor = resolveActor(db, req);
+  const st = actor.state;
   const { seriesId, episode, method } = (await req.json().catch(() => ({}))) as {
     seriesId?: string; episode?: number; method?: string;
   };
@@ -21,33 +24,33 @@ export async function POST(req: Request) {
   }
   const key = episodeKey(series.id, ep.n);
   const alreadyOpen =
-    ep.n <= series.freeEpisodes || isVipActive(db) || db.user.unlocked.includes(key);
+    ep.n <= series.freeEpisodes || isVipActive(st) || st.unlocked.includes(key);
 
   if (!alreadyOpen) {
     if (method === "coin") {
-      if (db.user.coins < series.coinCost) {
+      if (st.coins < series.coinCost) {
         return NextResponse.json(
-          { error: "not_enough_coins", coins: db.user.coins, cost: series.coinCost },
-          { status: 402 }
-        );
+          { error: "not_enough_coins", coins: st.coins, cost: series.coinCost },
+          { status: 402 });
       }
-      db.user.coins -= series.coinCost;
-      db.user.unlocked.push(key);
+      st.coins -= series.coinCost;
+      st.unlocked.push(key);
     } else if (method === "ad") {
-      // v1: simulated rewarded ad. Production: verify the ad network's
-      // server-side reward callback (AdMob SSV) before granting.
-      db.user.unlocked.push(key);
+      // Rewarded ad completed on the client (AdSense H5 rewarded when
+      // configured; see components/RewardedAd.tsx). Web ads have no
+      // server-side verification callback like AdMob SSV in the app.
+      st.unlocked.push(key);
     } else if (method === "vip") {
       return NextResponse.json({ error: "vip_required" }, { status: 402 });
     } else {
       return NextResponse.json({ error: "method required" }, { status: 400 });
     }
-    await writeDb(db);
   }
-  return NextResponse.json({
-    ok: true,
-    videoUrl: ep.videoUrl,
-    coins: db.user.coins,
-    unlocked: db.user.unlocked,
+  await writeDb(db);
+  const res = NextResponse.json({
+    ok: true, videoUrl: ep.videoUrl,
+    coins: st.coins, unlocked: st.unlocked, user: publicUser(actor),
   });
+  if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+  return res;
 }
