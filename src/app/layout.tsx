@@ -4,6 +4,7 @@ import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 import { videoCdnOrigin } from "@/lib/video";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.APP_URL || process.env.SITE_URL || "https://premkotha-website.onrender.com"),
   other: { "google-adsense-account": "ca-pub-3396804333105338" },
   title: "PremKotha (প্রেমকথা) — প্রতিদিন নতুন প্রেমের গল্প",
   description:
