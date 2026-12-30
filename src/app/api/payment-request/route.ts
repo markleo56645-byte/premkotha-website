@@ -17,10 +17,18 @@ export async function POST(req: Request) {
   };
   const validPack =
     packId === "vip-monthly" || db.settings.coinPacks.some((p) => p.id === packId);
-  if (!validPack || (method !== "bkash" && method !== "nagad") || !phone || !trxId) {
+  const cleanPhone = String(phone ?? "").replace(/[\s-]/g, "");
+  const cleanTrx = String(trxId ?? "").trim().toUpperCase();
+  if (!validPack || (method !== "bkash" && method !== "nagad")) {
     return NextResponse.json({ error: "invalid payment request" }, { status: 400 });
   }
-  if (db.payments.some((p) => p.trxId === trxId && p.status !== "rejected")) {
+  if (!/^(\+?880|0)1[3-9]\d{8}$/.test(cleanPhone)) {
+    return NextResponse.json({ error: "invalid_phone" }, { status: 400 });
+  }
+  if (!/^[A-Z0-9]{6,20}$/.test(cleanTrx)) {
+    return NextResponse.json({ error: "invalid_trx" }, { status: 400 });
+  }
+  if (db.payments.some((p) => p.trxId.toUpperCase() === cleanTrx && p.status !== "rejected")) {
     return NextResponse.json({ error: "trx_already_used" }, { status: 409 });
   }
   const payment = {
@@ -28,8 +36,8 @@ export async function POST(req: Request) {
     ownerId: actor.ownerId,
     packId: packId!,
     method: method as "bkash" | "nagad",
-    phone: String(phone).slice(0, 20),
-    trxId: String(trxId).slice(0, 40),
+    phone: cleanPhone.slice(0, 20),
+    trxId: cleanTrx,
     status: "pending" as const,
     createdAt: new Date().toISOString(),
   };
