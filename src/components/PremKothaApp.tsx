@@ -282,7 +282,7 @@ function HomeFeed(props: {
   return (
     <div style={{ position: "relative", flex: 1, overflow: "hidden" }}>
       <div className="feed-top">
-        <Logo size={30} />
+        <span className="feed-logo" aria-label="PremKotha"><LogoMark size={32} /></span>
         <div className="feed-tabs">
           <button className={props.feedMode === "following" ? "active" : ""}
             onClick={() => props.setFeedMode("following")}>{L.following}</button>
