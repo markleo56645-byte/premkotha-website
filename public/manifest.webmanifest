@@ -1,0 +1,9 @@
+{
+  "name": "PremKotha",
+  "short_name": "PremKotha",
+  "description": "বাংলা ও হিন্দি ছোট ড্রামা — প্রতি পর্বে নতুন মোড়",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07101f",
+  "theme_color": "#0d1a33"
+}
