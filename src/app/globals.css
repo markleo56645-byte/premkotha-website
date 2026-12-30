@@ -342,3 +342,48 @@ table.admin-table{width:100%;border-collapse:collapse;font-size:14px}
   .poster-card{width:118px}
   .poster{width:118px;height:164px}
 }
+
+
+/* ---------- v6: bigger/longer full-screen feed (Mark phone feedback) ---------- */
+/* Video/poster gets maximum height: compact top bar, compact bottom tabs,
+   smaller info block. Feed area = 100dvh minus slim tabs. */
+.phone{height:100dvh;max-height:100dvh}
+@media(max-width:600px){.phone{max-width:none}}
+.feed-top{padding:calc(6px + env(safe-area-inset-top)) 10px 8px;grid-template-columns:36px 1fr 36px}
+.feed-logo .logo-mark{width:30px!important;height:30px!important}
+.gift-btn{width:32px;height:32px}
+.gift-btn svg{width:20px;height:20px}
+.feed-tabs button{font-size:14.5px}
+.slide video,.slide .poster-fill{inset:0;width:100%;height:100%}
+.slide .poster-img{object-position:center 18%}
+.rail{bottom:14px;gap:13px}
+.rail .ic{width:42px;height:42px}
+.slide-info{bottom:14px;left:13px}
+.badges{margin-bottom:6px}
+.badge{font-size:10px;padding:2px 8px}
+.slide-info h2{font-size:18.5px;line-height:1.3;margin-bottom:2px}
+.slide-info .ep{font-size:12.5px;margin-bottom:2px}
+.slide-info .hook{font-size:12.5px;line-height:1.45}
+.watch-btn{margin-top:9px;padding:9px 18px;font-size:13.5px}
+/* Compact bottom tabs: shorter bar = taller video */
+.tabs{padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+.tabs button{gap:1px;font-size:10.5px;padding:2px 0;line-height:1.25}
+.tabs button svg{width:20px;height:20px}
+/* Install banner sits above tabs; feed info/rail lift clear of it */
+.install-banner{position:absolute;left:10px;right:10px;bottom:calc(58px + env(safe-area-inset-bottom));z-index:40;
+  display:flex;align-items:center;gap:10px;background:rgba(13,26,51,.94);border:1px solid var(--line);
+  border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.55);backdrop-filter:blur(6px)}
+.install-banner .ib-text{flex:1;min-width:0}
+.install-banner .ib-title{font-size:13.5px;font-weight:800;line-height:1.35}
+.install-banner .ib-sub{font-size:11.5px;color:var(--muted);line-height:1.4}
+.install-banner .ib-btn{flex:none;background:linear-gradient(90deg,var(--pink),#db2777);color:#fff;
+  font-weight:800;font-size:13px;padding:9px 14px;border-radius:999px;white-space:nowrap}
+.install-banner .ib-close{flex:none;width:28px;height:28px;border-radius:50%;background:var(--card2);
+  color:var(--muted);font-size:15px;display:grid;place-items:center}
+.phone:has(.install-banner) .slide-info{bottom:112px}
+.phone:has(.install-banner) .rail{bottom:112px}
+@media(max-width:380px){
+  .slide-info h2{font-size:17.5px}
+  .feed-tabs button{font-size:13.5px}
+  .install-banner .ib-sub{display:none}
+}
