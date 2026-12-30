@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb, writeDb, resolveActor, publicUser } from "@/lib/store";
+import { readDb, writeDb, resolveActor, publicUser, todayDhaka } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const actor = resolveActor(db, req);
   const st = actor.state;
   const { action } = (await req.json().catch(() => ({}))) as { action?: string };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayDhaka();
   const rewards = db.settings.checkinRewards?.length ? db.settings.checkinRewards : [5,5,10,10,15,15,30];
 
   if (action === "checkin") {
@@ -29,6 +29,11 @@ export async function POST(req: Request) {
 
   if (action === "adCoin") {
     const reward = db.settings.adCoinReward ?? 5;
+    if (st.adCoinDay !== today) { st.adCoinDay = today; st.adCoinCount = 0; }
+    if ((st.adCoinCount ?? 0) >= 10) {
+      return NextResponse.json({ error: "ad_coin_limit", user: publicUser(actor) }, { status: 429 });
+    }
+    st.adCoinCount = (st.adCoinCount ?? 0) + 1;
     st.coins += reward;
     await writeDb(db);
     const res = NextResponse.json({ ok: true, reward, user: publicUser(actor) });
