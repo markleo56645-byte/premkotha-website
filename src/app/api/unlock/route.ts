@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readDb, writeDb, resolveActor, isVipActive, episodeKey, publicUser } from "@/lib/store";
+import { resolveVideoUrl } from "@/lib/video";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
   }
   await writeDb(db);
   const res = NextResponse.json({
-    ok: true, videoUrl: ep.videoUrl,
+    ok: true, videoUrl: resolveVideoUrl(ep.videoUrl),
     coins: st.coins, unlocked: st.unlocked, user: publicUser(actor),
   });
   if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
