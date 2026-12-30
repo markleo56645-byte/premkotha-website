@@ -25,18 +25,34 @@ const nextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
+        // Never cache the worker script: phones must see a new version
+        // on the next visit so layout fixes apply immediately.
         source: "/sw.js",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+          { key: "Cache-Control", value: "no-store, no-cache, must-revalidate" },
           { key: "Service-Worker-Allowed", value: "/" },
         ],
       },
       {
         source: "/manifest.webmanifest",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=86400" },
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
           { key: "Content-Type", value: "application/manifest+json" },
         ],
+      },
+      {
+        // HTML shell: always revalidate so new deploys (new CSS/JS
+        // hashes) reach phones at once; hashed assets stay immutable.
+        source: "/",
+        headers: [{ key: "Cache-Control", value: "private, no-cache, must-revalidate" }],
+      },
+      {
+        source: "/series/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-cache, must-revalidate" }],
+      },
+      {
+        source: "/privacy",
+        headers: [{ key: "Cache-Control", value: "private, no-cache, must-revalidate" }],
       },
       {
         source: "/ads.txt",
