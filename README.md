@@ -1,108 +1,101 @@
-# PremKotha (প্রেমকথা) — Website v1
+# PremKotha (প্রেমকথা) — Website v2 (সব আসল)
 
 বাংলা ও হিন্দি ছোট ড্রামার ওয়েবসাইট। Byte Dynamics-এর তৈরি।
-Bengali + Hindi short-drama website by Byte Dynamics. Built the way real
+Bengali + Hindi short-drama website by Byte Dynamics, built the way real
 drama websites are built, in PremKotha's own original design.
+
+**v2-তে যা আসল হলো / What became real in v2**
+
+- **আসল poster:** ৮ সিরিজেরই original AI poster artwork
+  (`public/posters/<id>.jpg`, ছবিতে লেখা নেই — নাম UI-তে বসে)।
+- **আসল database:** PostgreSQL (`DATABASE_URL` থাকলে)। টেবিল নিজে তৈরি
+  হয়, catalogue/settings নিজে seed হয়। Account, guest, session, payment,
+  সিরিজ/পর্ব, দাম — সব স্থায়ী। JSON store এখন শুধু local পরীক্ষার জন্য।
+- **আসল login:** ইমেইল + password account (scrypt hash, session cookie),
+  অতিথি হিসেবেও দেখা যায়; অতিথির coin/progress account খুললে সাথে যায়।
+  Google sign-in-এর কোড তৈরি — Mark-এর Google OAuth key বসালেই চালু।
+- **আসল বিজ্ঞাপনের hook:** AdSense rewarded কোড তৈরি
+  (`NEXT_PUBLIC_ADSENSE_CLIENT` বসালে আসল বিজ্ঞাপন চলবে)। Google site/domain
+  approve করলে আয় শুরু। ততদিন স্পষ্ট লেখা নমুনা গণনা চলে।
+- **আসল দাম, admin থেকে বদলানো যায়:** VIP ৳৯৯/মাস, coin প্যাক
+  ৳৪৯/৳১৯৯/৳৩৯৯ launch দাম — admin panel থেকে যেকোনো সময় বদলানো যায়।
+  bKash/Nagad নম্বরও admin-এ Mark নিজে বসাবেন (কোডে কোনো নম্বর নেই);
+  নম্বর বসালে দর্শক সেই নম্বর দেখে টাকা পাঠিয়ে TrxID জমা দেবে।
+- **Admin panel বড় হলো:** দাম/নম্বর settings, poster URL বা ছবি upload,
+  প্রতিটা পর্বের ভিডিও URL বসানো, payment approve (সেই দর্শকের account-এই
+  coin/VIP যায়), account/guest সংখ্যা।
+- **Design polish:** poster-ভিত্তিক feed/card/banner, loading skeleton,
+  খালি অবস্থার বার্তা, মসৃণ sheet।
 
 ## কী দিয়ে তৈরি / Tech stack
 
-- **সামনে / Front end:** Next.js (React) + TypeScript — হোম feed, swipe, প্লেয়ার
-- **পেছনে / Server:** Node.js (Next.js API routes) — login/coin/VIP হিসাব, unlock যাচাই server-এই হয়
-- **তথ্য / Database:** v1-এ JSON store (`data/db.json`, নিজে থেকে seed হয়); production-এ PostgreSQL — schema তৈরি আছে `db/schema.sql`-এ, `DATABASE_URL` বসালেই যুক্ত করা যাবে
-- **ভিডিও / Video:** HLS-ready player (hls.js) + MP4 fallback। ভিডিও ফাইল আলাদা storage/CDN-এ থাকবে, database-এ শুধু URL
-- **Admin panel:** `/admin` — সিরিজ/পর্ব যোগ, ফ্রি পর্ব, publish/unpublish, bKash/Nagad payment অনুমোদন
-- পরে Android অ্যাপ (Kotlin native + ExoPlayer) একই API ব্যবহার করবে, তাই account/coin/VIP দুটোতেই এক থাকবে
+- **Front end:** Next.js (React) + TypeScript
+- **Server:** Node.js (Next.js API routes) — unlock যাচাই server-এই হয়;
+  তালাবদ্ধ পর্বের ভিডিও URL unlock না হলে পাঠানোই হয় না
+- **Database:** PostgreSQL (`pg`), schema `db/schema.sql`; Android অ্যাপ
+  (Kotlin) পরে একই API ব্যবহার করবে
+- **ভিডিও:** HLS player (hls.js) + MP4 fallback; ফাইল আলাদা storage/CDN-এ,
+  database-এ শুধু URL (admin দিয়ে বসানো)
+- **Admin:** `/admin`, password `ADMIN_PASSWORD` env থেকে
 
-## পর্দাগুলো / Screens
+নিয়ম: প্রথম ৫ পর্ব ফ্রি, পরে বিজ্ঞাপন / coin / VIP। বাংলা + हिन्दी।
 
-Splash → হোম feed (Following | For You, ডান icon সারি, swipe) → খুঁজুন/Discover
-(search, বাংলা|हिन्दी, VIP banner, chips, আজকের জনপ্রিয়, নতুন এসেছে) →
-সিরিজ sheet (পর্ব range, FREE/lock/coin grid) → প্লেয়ার (বাংলা+হিন্দি subtitle,
-পর্বসমূহ, progress, আগের/পরের পর্ব) → পুরস্কার (check-in, বিজ্ঞাপনে coin,
-coin প্যাক, VIP, bKash/Nagad) → প্রোফাইল (অতিথি, coin, VIP, যেখানে থেমেছিলেন,
-আমার তালিকা, ভাষা)। কম্পিউটারে মাঝখানে ফোনের মাপের পর্দা, পাশে পরিচিতি।
-সিরিজের Google-খোঁজা পাতা: `/series/<id>`।
+## Render-এ deploy / Deploy on Render
 
-নিয়ম: প্রথম ৫ পর্ব ফ্রি, পরে বিজ্ঞাপন দেখে / coin দিয়ে / VIP নিয়ে খুলতে হয়।
-তালাবদ্ধ পর্বের ভিডিও URL server থেকে পাঠানোই হয় না — unlock হলেই আসে।
+Blueprint sync করলেই হবে: Render dashboard → Blueprint `premkotha-website`
+→ **Sync** (বা নতুন করে New → Blueprint → repo)। `render.yaml` web service-এর
+সাথে **free PostgreSQL database `premkotha-db`** বানিয়ে `DATABASE_URL`
+নিজে যুক্ত করে দেবে। `ADMIN_PASSWORD` আগেরটাই থাকবে (Environment পাতায়)।
+
+⚠️ **Free Postgres-এর সীমা (Render docs, 2026-12-30 যাচাই):** ১ GB জায়গা,
+এক workspace-এ একটাই free database, backup নেই, আর **তৈরির ৩০ দিন পর
+মেয়াদ শেষ** — তারপর ১৪ দিনের মধ্যে paid plan-এ upgrade না করলে database
+তথ্যসহ মুছে যাবে। তাই ৩০ দিন শেষ হওয়ার আগেই হয় database upgrade করতে
+হবে, নয়তো `DATABASE_URL` অন্য Postgres host-এ সরাতে হবে। Render ইমেইলে
+আগে জানিয়ে দেয়। (যদি workspace-এ আগেই অন্য free database থাকে, নতুনটা
+তৈরি হবে না — তখন সেই database-এর connection string হাতে বসাতে হবে।)
+
+Free web service ঘুমিয়ে পড়ে — প্রথমবার খুলতে ৩০–৬০ সেকেন্ড লাগতে পারে।
+
+## Mark-এর বসানোর জিনিস / Things Mark sets
+
+1. **bKash/Nagad নম্বর:** `/admin` → "দাম ও payment নম্বর" → নিজের নম্বর
+   বসিয়ে সেভ। দাম বদলাতে চাইলে ওখানেই।
+2. **Google login চালু করতে:** Google Cloud Console → APIs & Services →
+   Credentials → Create OAuth client ID (Web application) → Authorized
+   redirect URI: `https://premkotha-website.onrender.com/api/auth/google/callback`
+   (নিজের domain হলে সেই domain) → Client ID + Secret Render-এর
+   Environment-এ `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` হিসেবে বসান।
+3. **বিজ্ঞাপন চালু করতে:** AdSense account খুলে site যোগ করে Google-এর
+   approval নিন (নিজের domain থাকলে সহজ হয়) → publisher ID
+   (`ca-pub-…`) Render Environment-এ `NEXT_PUBLIC_ADSENSE_CLIENT` আর ad
+   unit-এর slot `NEXT_PUBLIC_ADSENSE_REWARDED_SLOT` বসিয়ে redeploy করুন
+   (`NEXT_PUBLIC_` মান build-এর সময় বসে)। Approval-এর আগে আয় হবে না।
+4. **আসল ড্রামা:** পর্বের ভিডিও video storage/CDN-এ তুলে `/admin` →
+   সিরিজের "Poster/পর্ব" → প্রতিটা পর্বের URL বসান। Seed-এর test stream
+   শুধু player পরীক্ষার জন্য; আসল পর্ব বসালে ওগুলো বদলে যাবে। অন্য
+   প্ল্যাটফর্মের ড্রামা download করে তোলা যাবে না।
+5. **নিজের domain:** কেনার আগে PremKotha নামের শেষ যাচাই
+   (domain/trademark/Play Store), তারপর Render-এ custom domain যোগ।
 
 ## নিজের কম্পিউটারে চালানো / Run locally
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
-# অথবা production build:
+npm run dev        # http://localhost:3000  (DATABASE_URL না থাকলে JSON store)
 npm run build && npm run start
 ```
 
-Admin panel: http://localhost:3000/admin
-Local test password: `premkotha-admin` (env `ADMIN_PASSWORD` দিয়ে বদলানো যায় —
-**public করার আগে অবশ্যই বদলাতে হবে**).
-
-## GitHub-এ তোলা / Upload to GitHub
-
-1. GitHub-এ নতুন repository বানান, নাম দিন `premkotha-website` (Public বা Private — নিজের পছন্দ)।
-2. এই folder-এর সব ফাইল repository-তে upload করুন
-   (`node_modules`, `.next`, `data/db.json` বাদ — `.gitignore`-এ দেওয়া আছে)।
-   Zip ফাইল থেকে বের করে GitHub-এর "uploading an existing file" দিয়েও তোলা যায়,
-   অথবা কম্পিউটারে git থাকলে:
-   ```bash
-   git init && git add . && git commit -m "PremKotha website v1"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/premkotha-website.git
-   git push -u origin main
-   ```
-
-## Render-এ deploy / Deploy on Render
-
-সবচেয়ে সহজ (Blueprint): Render dashboard → **New → Blueprint** →
-GitHub repository বেছে নিন। `render.yaml` নিজে থেকে web service বানিয়ে দেবে
-(free plan, `ADMIN_PASSWORD` নিজে থেকে তৈরি হবে — Render-এর Environment
-পাতায় গিয়ে দেখে নিন, admin panel-এ ঢুকতে ওই password লাগবে)।
-
-হাতে করে করলে: **New → Web Service** → repository বেছে নিন →
-Build command: `npm install && npm run build` →
-Start command: `npm run start` → Environment-এ `ADMIN_PASSWORD` যোগ করুন →
-**Create Web Service**। কয়েক মিনিটে `https://premkotha-website.onrender.com`
-ধরনের link পাবেন।
-
-খেয়াল রাখুন: Render free plan-এ server ঘুমিয়ে পড়ে (প্রথমবার খুলতে
-৩০–৬০ সেকেন্ড লাগতে পারে) আর ফাইল স্থায়ী নয় — admin-এ করা বদল
-redeploy/restart-এ মুছে যেতে পারে। আসল দর্শক আসার আগে PostgreSQL
-database যুক্ত করতে হবে (নিচে দেখুন)।
+Admin: http://localhost:3000/admin — local password `premkotha-admin`
+(`ADMIN_PASSWORD` দিয়ে বদলানো যায়; public-এ অবশ্যই বদলাতে হবে)।
 
 ## Environment variables
 
 | নাম | কাজ |
 |---|---|
-| `ADMIN_PASSWORD` | Admin panel-এর password (অবশ্যই বদলান) |
-| `DATABASE_URL` | PostgreSQL connection string (production-এর জন্য, এখন খালি রাখা যায়) |
-| `VIDEO_CDN_BASE` | ভিডিও storage/CDN-এর base URL (পরে) |
-| `PORT` | Render নিজে দেয়; local-এ default 3000 |
-
-## যা এখন নমুনা/placeholder (সত্যি কথা) / What is placeholder
-
-- **সিরিজের নাম/হুক:** PremKotha-র জন্য লেখা নমুনা নাম (৪টা বাংলা + ৪টা হিন্দি)।
-- **Poster:** রঙের gradient, আসল poster নয়।
-- **ভিডিও:** player পরীক্ষার জন্য খোলা test/sample stream (Mux test HLS +
-  Google sample MP4)। এগুলো PremKotha-র ড্রামা নয়। আসল পর্ব admin panel
-  দিয়ে নিজের AI ড্রামা / license করা ড্রামার URL বসিয়ে যোগ করতে হবে।
-  অন্য প্ল্যাটফর্মের ড্রামা download করে তোলা যাবে না।
-- **দাম:** VIP ৳৯৯/মাস, coin প্যাক ৳৪৯/৳১৯৯/৳৩৯৯ — সব **নমুনা দাম**,
-  Mark এখনো আসল দাম ঠিক করেননি।
-- **Payment:** আসল gateway নেই। দর্শক bKash/Nagad-এ টাকা পাঠিয়ে
-  নম্বর + TrxID জমা দেয়, Mark admin panel থেকে approve করলে coin/VIP চালু হয়।
-- **বিজ্ঞাপন:** নমুনা (৫ সেকেন্ডের গণনা)। আসল বিজ্ঞাপনে AdMob যুক্ত হবে।
-- **Login:** এখন অতিথি/sample user একজনই। আসল account (মোবাইল/Google) পরে।
-- **Database:** JSON ফাইল; Render free-তে স্থায়ী নয়।
-
-## পরের ধাপ / Next steps
-
-1. GitHub-এ তুলে Render-এ deploy করে ফোনে পরীক্ষা (Mark-এর যাচাই)।
-2. আসল ড্রামা: নিজের AI সিরিজের পর্ব video storage/CDN-এ (সবচেয়ে কম খরচেরটা
-   আগে) তুলে admin panel দিয়ে যোগ করা; আসল poster বসানো।
-3. PostgreSQL database যুক্ত করা (`db/schema.sql` তৈরি; `DATABASE_URL` বসিয়ে
-   `src/lib/store.ts`-এর data layer বদলাতে হবে)।
-4. আসল login (মোবাইল OTP/Google), আসল দাম, bKash/Nagad নম্বর বসানো।
-5. নিজের domain কেনার আগে PremKotha নামের শেষ যাচাই (domain/trademark/Play Store)।
-6. Android অ্যাপ: Kotlin native + Jetpack Compose + ExoPlayer, একই API/server।
+| `ADMIN_PASSWORD` | Admin panel password |
+| `DATABASE_URL` | PostgreSQL (Render Blueprint নিজে বসায়) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google sign-in |
+| `NEXT_PUBLIC_ADSENSE_CLIENT` / `NEXT_PUBLIC_ADSENSE_REWARDED_SLOT` | AdSense বিজ্ঞাপন |
+| `VIDEO_CDN_BASE` | ভিডিও CDN base (ঐচ্ছিক) |
+| `PORT` | Render নিজে দেয় |

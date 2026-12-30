@@ -1,5 +1,14 @@
-# Render Blueprint — one-click deploy for PremKotha website.
-# In Render: New > Blueprint > connect the GitHub repo that contains this file.
+# Render Blueprint — PremKotha website + PostgreSQL database.
+# In Render: New > Blueprint > connect the GitHub repo that contains this
+# file (or sync the existing Blueprint). Syncing creates the free Postgres
+# database and wires DATABASE_URL into the web service automatically.
+#
+# IMPORTANT (Render docs, checked 2026-12-30): a Free Render Postgres
+# database is limited to 1 GB, only ONE free database per workspace, has
+# no backups, and EXPIRES 30 days after creation (14-day grace period to
+# upgrade to a paid plan, then it is deleted with its data). Before the
+# 30 days end, upgrade the database or move DATABASE_URL to another
+# Postgres host. See README.
 services:
   - type: web
     name: premkotha-website
@@ -12,13 +21,15 @@ services:
         value: "22"
       - key: ADMIN_PASSWORD
         generateValue: true
-      # Add DATABASE_URL later when a real PostgreSQL database is attached.
-      # - key: DATABASE_URL
-      #   fromDatabase:
-      #     name: premkotha-db
-      #     property: connectionString
-# databases:
-#   - name: premkotha-db
-#     plan: free
-#     databaseName: premkotha
-#     user: premkotha
+      - key: DATABASE_URL
+        fromDatabase:
+          name: premkotha-db
+          property: connectionString
+      # Optional, set later in Render > Environment when ready:
+      # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET  (Google sign-in)
+      # NEXT_PUBLIC_ADSENSE_CLIENT / NEXT_PUBLIC_ADSENSE_REWARDED_SLOT (ads)
+databases:
+  - name: premkotha-db
+    plan: free
+    databaseName: premkotha
+    user: premkotha
