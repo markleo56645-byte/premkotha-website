@@ -1,0 +1,71 @@
+"use client";
+import { useEffect, useRef } from "react";
+import Hls from "hls.js";
+
+/**
+ * HLS-ready player: .m3u8 streams play through hls.js (native HLS on
+ * Safari), MP4 plays directly. Video files live in separate storage/CDN;
+ * only the URL comes from the database/API.
+ */
+export default function VideoPlayer({
+  src,
+  autoPlay = false,
+  muted = false,
+  loop = false,
+  className,
+  onTimeUpdate,
+  onEnded,
+  videoRef,
+}: {
+  src: string;
+  autoPlay?: boolean;
+  muted?: boolean;
+  loop?: boolean;
+  className?: string;
+  onTimeUpdate?: (current: number, duration: number) => void;
+  onEnded?: () => void;
+  videoRef?: React.RefObject<HTMLVideoElement | null>;
+}) {
+  const innerRef = useRef<HTMLVideoElement | null>(null);
+  const ref = videoRef ?? innerRef;
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !src) return;
+    let hls: Hls | null = null;
+    if (src.includes(".m3u8")) {
+      if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = src;
+      } else if (Hls.isSupported()) {
+        hls = new Hls({ maxBufferLength: 30 });
+        hls.loadSource(src);
+        hls.attachMedia(video);
+      }
+    } else {
+      video.src = src;
+    }
+    if (autoPlay) video.play().catch(() => {});
+    return () => {
+      hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
+
+  return (
+    <video
+      ref={ref}
+      className={className}
+      muted={muted}
+      loop={loop}
+      playsInline
+      preload="metadata"
+      onTimeUpdate={(e) => {
+        const v = e.currentTarget;
+        onTimeUpdate?.(v.currentTime, v.duration || 0);
+      }}
+      onEnded={onEnded}
+    />
+  );
+}
