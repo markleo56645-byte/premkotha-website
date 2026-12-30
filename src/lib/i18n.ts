@@ -1,0 +1,83 @@
+import type { Lang } from "./types";
+
+export const t = {
+  bn: {
+    following: "Following", forYou: "For You",
+    home: "হোম", discover: "খুঁজুন", rewards: "পুরস্কার", profile: "প্রোফাইল",
+    search: "ড্রামা খুঁজুন…", free: "FREE", newEpisode: "নতুন পর্ব",
+    episode: "পর্ব", episodes: "পর্বসমূহ", save: "সংরক্ষণ", saved: "সংরক্ষিত",
+    share: "শেয়ার", like: "লাইক",
+    popularToday: "আজকের জনপ্রিয়", newArrivals: "নতুন এসেছে", seeAll: "সব দেখুন ›",
+    vipPremiere: "VIP প্রিমিয়ার", watchNow: "এখনই দেখুন",
+    all: "সব",
+    unlockTitle: "এই পর্বটি তালাবদ্ধ",
+    unlockAd: "বিজ্ঞাপন দেখে ফ্রি খুলুন",
+    unlockCoin: "coin দিয়ে খুলুন",
+    unlockVip: "VIP নিলে সব পর্ব ফ্রি",
+    adWatching: "বিজ্ঞাপন চলছে…",
+    checkin: "প্রতিদিন check-in করে coin নিন",
+    checkinBtn: "আজকের coin নিন", checkedIn: "আজ নেওয়া হয়েছে",
+    day: "দিন", watchAdCoin: "বিজ্ঞাপন দেখে ৫ coin নিন",
+    coinPacks: "Coin প্যাক কিনুন", bonus: "বোনাস",
+    vipTitle: "PremKotha VIP", vipDesc: "সব সিরিজের সব পর্ব, বিজ্ঞাপন ছাড়া",
+    perMonth: "/মাস", buyVip: "VIP নিন",
+    payWith: "bKash / Nagad-এ payment করে TrxID দিন",
+    phone: "মোবাইল নম্বর", trxId: "TrxID", submit: "জমা দিন",
+    paySent: "ধন্যবাদ! যাচাই করে coin/VIP চালু করা হবে।",
+    guest: "অতিথি দর্শক", login: "লগইন করুন",
+    loginNote: "লগইন করলে coin, VIP আর আমার তালিকা সব জায়গায় থাকবে",
+    myCoins: "আমার coin", vipStatus: "VIP", vipOff: "VIP চালু নেই",
+    continueWatching: "যেখানে থেমেছিলেন", myList: "আমার তালিকা",
+    language: "ভাষা", settings: "সেটিংস",
+    samplePrice: "নমুনা দাম",
+    notEnoughCoins: "coin কম আছে — পুরস্কার পাতা থেকে coin নিন",
+    unlocked: "পর্ব খুলে গেছে!",
+    nextEpisode: "পরের পর্ব", prevEpisode: "আগের পর্ব",
+    tagline: "প্রতিদিন নতুন প্রেমের গল্প, প্রতি পর্বে নতুন মোড়",
+    madeBy: "Byte Dynamics-এর তৈরি",
+  },
+  hi: {
+    following: "Following", forYou: "For You",
+    home: "होम", discover: "खोजें", rewards: "इनाम", profile: "प्रोफ़ाइल",
+    search: "ड्रामा खोजें…", free: "FREE", newEpisode: "नया एपिसोड",
+    episode: "एपिसोड", episodes: "एपिसोड", save: "सेव करें", saved: "सेव किया",
+    share: "शेयर", like: "लाइक",
+    popularToday: "आज के लोकप्रिय", newArrivals: "नए आए हैं", seeAll: "सभी देखें ›",
+    vipPremiere: "VIP प्रीमियर", watchNow: "अभी देखें",
+    all: "सभी",
+    unlockTitle: "यह एपिसोड लॉक है",
+    unlockAd: "विज्ञापन देखकर मुफ़्त खोलें",
+    unlockCoin: "coin से खोलें",
+    unlockVip: "VIP लेने पर सभी एपिसोड मुफ़्त",
+    adWatching: "विज्ञापन चल रहा है…",
+    checkin: "रोज़ check-in करके coin लें",
+    checkinBtn: "आज के coin लें", checkedIn: "आज ले लिया",
+    day: "दिन", watchAdCoin: "विज्ञापन देखकर ५ coin लें",
+    coinPacks: "Coin पैक खरीदें", bonus: "बोनस",
+    vipTitle: "PremKotha VIP", vipDesc: "सभी सीरीज़ के सभी एपिसोड, बिना विज्ञापन",
+    perMonth: "/महीना", buyVip: "VIP लें",
+    payWith: "bKash / Nagad से payment करके TrxID दें",
+    phone: "मोबाइल नंबर", trxId: "TrxID", submit: "जमा करें",
+    paySent: "धन्यवाद! जाँच करके coin/VIP चालू किया जाएगा।",
+    guest: "अतिथि दर्शक", login: "लॉगिन करें",
+    loginNote: "लॉगिन करने पर coin, VIP और मेरी सूची हर जगह रहेगी",
+    myCoins: "मेरे coin", vipStatus: "VIP", vipOff: "VIP चालू नहीं है",
+    continueWatching: "जहाँ रुके थे", myList: "मेरी सूची",
+    language: "भाषा", settings: "सेटिंग्स",
+    samplePrice: "नमूना कीमत",
+    notEnoughCoins: "coin कम हैं — इनाम पेज से coin लें",
+    unlocked: "एपिसोड खुल गया!",
+    nextEpisode: "अगला एपिसोड", prevEpisode: "पिछला एपिसोड",
+    tagline: "हर दिन नई प्रेम कहानी, हर एपिसोड में नया मोड़",
+    madeBy: "Byte Dynamics द्वारा निर्मित",
+  },
+} as const;
+
+export type Strings = (typeof t)["bn"];
+export const strings = (lang: Lang): Strings => t[lang] as Strings;
+
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+export function num(n: number, lang: Lang): string {
+  if (lang === "hi") return String(n);
+  return String(n).replace(/\d/g, (d) => BN_DIGITS[Number(d)]);
+}
