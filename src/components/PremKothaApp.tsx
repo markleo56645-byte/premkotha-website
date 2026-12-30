@@ -3,8 +3,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Logo, LogoMark } from "./icons";
 import VideoPlayer from "./VideoPlayer";
 import { strings, num } from "@/lib/i18n";
-import { COIN_PACKS, VIP_PRICE_BDT, AD_UNLOCK_SECONDS } from "@/lib/types";
-import type { Lang, Series, UserState } from "@/lib/types";
+import { AD_UNLOCK_SECONDS, defaultSettings } from "@/lib/types";
+import type { Lang, Series, Settings } from "@/lib/types";
+import RewardedAd from "./RewardedAd";
+
+/** Viewer state as sent by the API (account or guest). */
+export interface ViewerState {
+  name: string; coins: number; vipUntil: string | null;
+  unlocked: string[]; savedSeries: string[]; likedSeries: string[];
+  progress: Record<string, number>; checkinDay: number; lastCheckin: string | null;
+  loggedIn: boolean; email: string | null;
+}
+type UserState = ViewerState;
 
 type Tab = "home" | "discover" | "rewards" | "profile";
 type ApiSeries = Series & { episodes: (Series["episodes"][number] & { locked: boolean })[] };
@@ -20,6 +30,9 @@ export default function PremKothaApp() {
   const [allSeries, setAllSeries] = useState<ApiSeries[]>([]);
   const [user, setUser] = useState<UserState | null>(null);
   const [vip, setVip] = useState(false);
+  const [settings, setSettings] = useState<Settings>(defaultSettings());
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sheetSeries, setSheetSeries] = useState<ApiSeries | null>(null);
   const [playing, setPlaying] = useState<{ series: ApiSeries; episode: number } | null>(null);
@@ -40,6 +53,8 @@ export default function PremKothaApp() {
       setAllSeries(data.series);
       setUser(data.user);
       setVip(data.vip);
+      if (data.settings) setSettings(data.settings);
+      setGoogleEnabled(!!data.googleEnabled);
     } finally {
       setLoading(false);
     }
@@ -54,6 +69,9 @@ export default function PremKothaApp() {
     if (t && ["home", "discover", "rewards", "profile"].includes(t)) setTab(t);
     if (q.get("lang") === "hi") setLang("hi");
     if (q.get("nosplash")) setShowSplash(false);
+    if (q.get("auth") === "ok") showToast(strings("bn").welcomeBack);
+    if (q.get("auth") === "google-not-configured") showToast(strings("bn").googleSoon);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -149,7 +167,12 @@ export default function PremKothaApp() {
         </div>}
 
         {loading ? (
-          <div className="loading">PremKotha…</div>
+          <div className="skeleton-wrap" aria-label="loading">
+            <div className="skel skel-hero" />
+            <div className="skel skel-line w60" />
+            <div className="skel skel-line w40" />
+            <div className="skel-row"><div className="skel skel-card" /><div className="skel skel-card" /><div className="skel skel-card" /></div>
+          </div>
         ) : tab === "home" ? (
           <HomeFeed
             series={feedSeries} lang={lang} L={L} user={user}
@@ -168,13 +191,15 @@ export default function PremKothaApp() {
                 onOpenSheet={setSheetSeries} onWatch={(s) => openEpisode(s, 1)} />
             )}
             {tab === "rewards" && user && (
-              <Rewards lang={lang} L={L} user={user} vip={vip}
+              <Rewards lang={lang} L={L} user={user} vip={vip} settings={settings}
                 onUser={setUser} showToast={showToast} />
             )}
             {tab === "profile" && user && (
               <Profile series={allSeries} lang={lang} setLang={setLang} L={L}
                 user={user} vip={vip} onOpenSheet={setSheetSeries}
-                onWatch={(s, ep) => openEpisode(s, ep)} showToast={showToast} />
+                onWatch={(s, ep) => openEpisode(s, ep)} showToast={showToast}
+                onLogin={() => setAuthOpen(true)}
+                onUser={(u, v) => { setUser(u); setVip(v); }} />
             )}
           </div>
         )}
@@ -203,10 +228,17 @@ export default function PremKothaApp() {
 
         {unlockTarget && (
           <UnlockSheet series={unlockTarget.series} episode={unlockTarget.episode}
-            lang={lang} L={L} coins={user?.coins ?? 0}
+            lang={lang} L={L} coins={user?.coins ?? 0} vipPrice={settings.vipPriceBdt}
             onClose={() => setUnlockTarget(null)}
             onUnlock={doUnlock}
             onVip={() => { setUnlockTarget(null); setPlaying(null); setTab("rewards"); }} />
+        )}
+
+        {authOpen && (
+          <AuthSheet lang={lang} L={L} googleEnabled={googleEnabled}
+            onClose={() => setAuthOpen(false)}
+            onDone={(u, v) => { setUser(u); setVip(v); setAuthOpen(false); showToast(L.welcomeBack); load(); }}
+            showToast={showToast} />
         )}
 
         {toast && <div className="toast">{toast}</div>}
@@ -266,7 +298,9 @@ function HomeFeed(props: {
           const saved = user?.savedSeries.includes(s.id);
           return (
             <section className="slide" key={s.id}>
-              <div className="poster-fill" style={{ background: s.posterGradient }} />
+              <div className="poster-fill" style={{ background: s.posterGradient }}>
+                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} />}
+              </div>
               {epData?.videoUrl && (
                 <VideoPlayer src={epData.videoUrl} muted loop />
               )}
@@ -307,7 +341,7 @@ function HomeFeed(props: {
             </section>
           );
         })}
-        {series.length === 0 && <div className="loading">—</div>}
+        {series.length === 0 && <div className="empty-state">{L.emptyList}</div>}
       </div>
     </div>
   );
@@ -321,6 +355,8 @@ function PosterCard({ s, lang, L, rank, onClick }: {
   return (
     <div className="poster-card" onClick={onClick}>
       <div className="poster" style={{ background: s.posterGradient }}>
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} loading="lazy" />}
+        <div className="poster-shade" />
         {s.freeEpisodes > 0 && <span className="badge free">{L.free}</span>}
         {rank !== undefined && <span className="rank">{num(rank, lang)}</span>}
         <div className="p-title">{title(s, lang)}</div>
@@ -367,6 +403,8 @@ function Discover(props: {
       {featured && !query && chip === "all" && (
         <div className="banner" style={{ background: featured.posterGradient }}
           onClick={() => props.onOpenSheet(featured)}>
+          {featured.posterUrl && <img className="banner-img" src={featured.posterUrl} alt={title(featured, lang)} />}
+          <div className="banner-shade" />
           <span className="badge vip" style={{ alignSelf: "flex-start" }}>{L.vipPremiere}</span>
           <div className="b-title">{title(featured, lang)}</div>
           <div className="b-sub">{hook(featured, lang)}</div>
@@ -385,7 +423,7 @@ function Discover(props: {
           {filtered.map((s) => (
             <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
           ))}
-          {filtered.length === 0 && <div className="empty">—</div>}
+          {filtered.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
         </div>
       ) : (
         <>
@@ -432,6 +470,8 @@ function SeriesSheet(props: {
         <div className="grab" />
         <div className="sheet-head">
           <div className="poster" style={{ background: s.posterGradient }}>
+            {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} />}
+            <div className="poster-shade" />
             <div className="p-title">{title(s, lang)}</div>
           </div>
           <div>
@@ -478,21 +518,13 @@ function SeriesSheet(props: {
 /* ================= Unlock sheet ================= */
 function UnlockSheet(props: {
   series: ApiSeries; episode: number; lang: Lang;
-  L: ReturnType<typeof strings>; coins: number;
+  L: ReturnType<typeof strings>; coins: number; vipPrice: number;
   onClose: () => void;
   onUnlock: (method: "coin" | "ad") => void;
   onVip: () => void;
 }) {
   const { series: s, lang, L } = props;
-  const [adLeft, setAdLeft] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (adLeft === null) return;
-    if (adLeft <= 0) { props.onUnlock("ad"); return; }
-    const t = window.setTimeout(() => setAdLeft(adLeft - 1), 1000);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adLeft]);
+  const [adPlaying, setAdPlaying] = useState(false);
 
   return (
     <div className="sheet-wrap" onClick={props.onClose}>
@@ -503,14 +535,12 @@ function UnlockSheet(props: {
           {title(s, lang)} · {L.episode} {num(props.episode, lang)}
         </p>
 
-        {adLeft !== null ? (
-          <div className="ad-box">
-            <div>{L.adWatching}</div>
-            <div className="count">{num(adLeft, lang)}</div>
-          </div>
+        {adPlaying ? (
+          <RewardedAd watchingLabel={L.adWatching} fallbackLabel={L.adFallback}
+            onComplete={() => props.onUnlock("ad")} />
         ) : (
           <>
-            <button className="unlock-opt" onClick={() => setAdLeft(AD_UNLOCK_SECONDS)}>
+            <button className="unlock-opt" onClick={() => setAdPlaying(true)}>
               <span className="ic" style={{ background: "rgba(37,99,235,.2)", color: "#7db3ff" }}>{Icon.play(20)}</span>
               <span>{L.unlockAd}<small>{num(AD_UNLOCK_SECONDS, lang)}s</small></span>
             </button>
@@ -522,7 +552,7 @@ function UnlockSheet(props: {
             <button className="unlock-opt gold" onClick={props.onVip}>
               <span className="ic" style={{ background: "rgba(245,185,66,.2)", color: "var(--gold)" }}>{Icon.crown}</span>
               <span>{L.unlockVip}
-                <small>৳{num(VIP_PRICE_BDT, lang)}{L.perMonth} · {L.samplePrice}</small></span>
+                <small>৳{num(props.vipPrice, lang)}{L.perMonth}</small></span>
             </button>
           </>
         )}
@@ -568,7 +598,9 @@ function Player(props: {
 
   return (
     <div className="player">
-      <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }} />
+      <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} />}
+      </div>
       {src && (
         <VideoPlayer src={src} autoPlay videoRef={videoRef}
           onTimeUpdate={(cur, dur) => dur && setProgress(cur / dur)}
@@ -616,32 +648,30 @@ function Player(props: {
 /* ================= Rewards ================= */
 function Rewards(props: {
   lang: Lang; L: ReturnType<typeof strings>; user: UserState; vip: boolean;
+  settings: Settings;
   onUser: (u: UserState) => void; showToast: (m: string) => void;
 }) {
-  const { lang, L, user } = props;
-  const [packId, setPackId] = useState<string>(COIN_PACKS[1].id);
+  const { lang, L, user, settings } = props;
+  const packs = settings.coinPacks;
+  const [packId, setPackId] = useState<string>(packs[1]?.id ?? packs[0]?.id ?? "vip-monthly");
   const [method, setMethod] = useState<"bkash" | "nagad">("bkash");
   const [phone, setPhone] = useState("");
   const [trxId, setTrxId] = useState("");
-  const [adLeft, setAdLeft] = useState<number | null>(null);
-  const rewards = [5, 5, 10, 10, 15, 15, 30];
+  const [adPlaying, setAdPlaying] = useState(false);
+  const rewards = settings.checkinRewards?.length ? settings.checkinRewards : [5, 5, 10, 10, 15, 15, 30];
   const today = new Date().toISOString().slice(0, 10);
   const checkedToday = user.lastCheckin === today;
 
-  useEffect(() => {
-    if (adLeft === null) return;
-    if (adLeft <= 0) {
-      fetch("/api/checkin", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "adCoin" }),
-      }).then((r) => r.json()).then((d) => { if (d.user) props.onUser(d.user); });
-      setAdLeft(null);
-      return;
-    }
-    const t = window.setTimeout(() => setAdLeft(adLeft - 1), 1000);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adLeft]);
+  function adCoinDone() {
+    setAdPlaying(false);
+    fetch("/api/checkin", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "adCoin" }),
+    }).then((r) => r.json()).then((d) => {
+      if (d.user) props.onUser(d.user);
+      if (d.reward) props.showToast(`+${num(d.reward, lang)} coin`);
+    }).catch(() => {});
+  }
 
   async function checkin() {
     const res = await fetch("/api/checkin", {
@@ -659,9 +689,14 @@ function Rewards(props: {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ packId, method, phone: phone.trim(), trxId: trxId.trim() }),
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       props.showToast(L.paySent);
       setPhone(""); setTrxId("");
+    } else if (data.error === "trx_already_used") {
+      props.showToast(L.trxUsed);
+    } else {
+      props.showToast(L.authError);
     }
   }
 
@@ -689,16 +724,20 @@ function Rewards(props: {
         <button className="primary-btn" disabled={checkedToday} onClick={checkin}>
           {checkedToday ? L.checkedIn : L.checkinBtn}
         </button>
-        <button className="ghost-btn" disabled={adLeft !== null}
-          onClick={() => setAdLeft(AD_UNLOCK_SECONDS)}>
-          {adLeft !== null ? `${L.adWatching} ${num(adLeft, lang)}` : L.watchAdCoin}
-        </button>
+        {adPlaying ? (
+          <RewardedAd watchingLabel={L.adWatching} fallbackLabel={L.adFallback}
+            onComplete={adCoinDone} />
+        ) : (
+          <button className="ghost-btn" onClick={() => setAdPlaying(true)}>
+            {L.watchAdCoin}
+          </button>
+        )}
       </div>
 
       <div className="vip-card">
         <h3>{Icon.crown} {L.vipTitle}</h3>
         <p>{L.vipDesc}</p>
-        <div className="vip-price">৳{num(VIP_PRICE_BDT, lang)}<small>{L.perMonth}</small></div>
+        <div className="vip-price">৳{num(settings.vipPriceBdt, lang)}<small>{L.perMonth}</small></div>
         <button className="primary-btn" style={{ marginTop: 14 }}
           onClick={() => setPackId("vip-monthly")}>{L.buyVip}</button>
       </div>
@@ -706,7 +745,7 @@ function Rewards(props: {
       <div className="card">
         <h3>{L.coinPacks}</h3>
         <div className="pack-grid">
-          {COIN_PACKS.map((p) => (
+          {packs.map((p) => (
             <button key={p.id} className={`pack ${packId === p.id ? "sel" : ""}`}
               onClick={() => setPackId(p.id)}>
               <div className="coins">{num(p.coins, lang)}</div>
@@ -718,6 +757,18 @@ function Rewards(props: {
 
         <div className="pay-form">
           <div style={{ color: "var(--muted)", fontSize: 14 }}>{L.payWith}</div>
+          {(method === "bkash" ? settings.bkashNumber : settings.nagadNumber) ? (
+            <div className="pay-number">
+              <span>{L.sendMoneyTo} ({method === "bkash" ? "bKash" : "Nagad"}):{" "}
+                <b>{method === "bkash" ? settings.bkashNumber : settings.nagadNumber}</b></span>
+              <button className="small-btn" onClick={() => {
+                navigator.clipboard?.writeText(method === "bkash" ? settings.bkashNumber : settings.nagadNumber);
+                props.showToast(L.copied);
+              }}>{L.copy}</button>
+            </div>
+          ) : (
+            <div className="pay-number warn">{L.numberNotSet}</div>
+          )}
           <div className="pay-methods">
             <button className={`pay-method ${method === "bkash" ? "sel-bkash" : ""}`}
               onClick={() => setMethod("bkash")}>bKash</button>
@@ -728,9 +779,11 @@ function Rewards(props: {
             value={phone} onChange={(e) => setPhone(e.target.value)} />
           <input className="field" placeholder={L.trxId}
             value={trxId} onChange={(e) => setTrxId(e.target.value)} />
-          <button className="primary-btn" onClick={submitPayment}>{L.submit}</button>
+          <button className="primary-btn" onClick={submitPayment}
+            disabled={!(method === "bkash" ? settings.bkashNumber : settings.nagadNumber)}>
+            {L.submit}
+          </button>
         </div>
-        <div className="sample-note">{L.samplePrice} · bKash/Nagad</div>
       </div>
     </div>
   );
@@ -743,6 +796,8 @@ function Profile(props: {
   onOpenSheet: (s: ApiSeries) => void;
   onWatch: (s: ApiSeries, ep: number) => void;
   showToast: (m: string) => void;
+  onLogin: () => void;
+  onUser: (u: UserState, vip: boolean) => void;
 }) {
   const { series, lang, L, user } = props;
   const continueWatching = Object.entries(user.progress)
@@ -755,14 +810,24 @@ function Profile(props: {
       <div className="page-head"><Logo size={30} /></div>
 
       <div className="profile-head">
-        <div className="avatar">P</div>
+        <div className="avatar">{(user.loggedIn ? user.name : "P").slice(0, 1).toUpperCase()}</div>
         <div>
-          <h3>{L.guest}</h3>
-          <p>{L.loginNote}</p>
+          <h3>{user.loggedIn ? user.name : L.guest}</h3>
+          <p>{user.loggedIn
+            ? `${user.email ?? ""}${props.vip && user.vipUntil ? ` · ${L.vipUntil} ${user.vipUntil.slice(0, 10)}` : ""}`
+            : L.loginNote}</p>
         </div>
       </div>
-      <button className="primary-btn" style={{ marginBottom: 18 }}
-        onClick={() => props.showToast(L.login)}>{L.login}</button>
+      {user.loggedIn ? (
+        <button className="ghost-btn" style={{ marginBottom: 18 }} onClick={async () => {
+          const res = await fetch("/api/auth/logout", { method: "POST" });
+          const data = await res.json();
+          if (data.user) props.onUser(data.user, !!data.vip);
+        }}>{L.logout}</button>
+      ) : (
+        <button className="primary-btn" style={{ marginBottom: 18 }}
+          onClick={props.onLogin}>{L.login}</button>
+      )}
 
       <div className="stat-row">
         <div className="stat">
@@ -781,6 +846,8 @@ function Profile(props: {
           {continueWatching.map(({ s, ep }) => (
             <div key={s.id} className="poster-card" onClick={() => props.onWatch(s, ep)}>
               <div className="poster" style={{ background: s.posterGradient }}>
+                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} loading="lazy" />}
+                <div className="poster-shade" />
                 <div className="p-title">{title(s, lang)}</div>
               </div>
               <div className="meta">{title(s, lang)}</div>
@@ -788,7 +855,7 @@ function Profile(props: {
             </div>
           ))}
         </div>
-      ) : <div className="empty">—</div>}
+      ) : <div className="empty-state">{L.emptyList}</div>}
 
       <div className="row-head"><h3>{L.myList}</h3></div>
       {myList.length ? (
@@ -797,7 +864,7 @@ function Profile(props: {
             <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
           ))}
         </div>
-      ) : <div className="empty">—</div>}
+      ) : <div className="empty-state">{L.emptyList}</div>}
 
       <div className="menu-list" style={{ marginTop: 22 }}>
         <div className="menu-item">
@@ -812,6 +879,80 @@ function Profile(props: {
         </button>
       </div>
       <div className="sample-note">PremKotha · {L.madeBy}</div>
+    </div>
+  );
+}
+
+/* ================= Auth sheet (email/password + Google) ================= */
+function AuthSheet(props: {
+  lang: Lang; L: ReturnType<typeof strings>; googleEnabled: boolean;
+  onClose: () => void;
+  onDone: (u: UserState, vip: boolean) => void;
+  showToast: (m: string) => void;
+}) {
+  const { L } = props;
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/auth/${mode}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        props.showToast(
+          data.error === "email_taken" ? L.emailTaken :
+          data.error === "weak_password" ? L.weakPass :
+          data.error === "wrong_credentials" ? L.wrongCred : L.authError);
+        return;
+      }
+      props.onDone(data.user, !!data.vip);
+    } catch {
+      props.showToast(L.authError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="sheet-wrap" onClick={props.onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="grab" />
+        <h3 style={{ fontSize: 20, marginBottom: 4 }}>
+          {mode === "login" ? L.login : L.register}
+        </h3>
+        <p style={{ color: "var(--muted)", fontSize: 13.5, lineHeight: 1.6 }}>{L.loginNote}</p>
+
+        <div className="pay-form">
+          {mode === "register" && (
+            <input className="field" placeholder={L.yourName} value={name}
+              onChange={(e) => setName(e.target.value)} autoComplete="name" />
+          )}
+          <input className="field" type="email" placeholder={L.email} value={email}
+            onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" />
+          <input className="field" type="password" placeholder={L.password} value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            onKeyDown={(e) => e.key === "Enter" && submit()} />
+          <button className="primary-btn" disabled={busy || !email || !password} onClick={submit}>
+            {mode === "login" ? L.login : L.register}
+          </button>
+          <a className="google-btn" href="/api/auth/google"
+            onClick={(e) => { if (!props.googleEnabled) { e.preventDefault(); props.showToast(L.googleSoon); } }}>
+            <span className="g-mark">G</span> {L.googleLogin}
+          </a>
+          <button className="ghost-btn" style={{ marginTop: 0 }}
+            onClick={() => setMode(mode === "login" ? "register" : "login")}>
+            {mode === "login" ? L.noAccount : L.haveAccount}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
