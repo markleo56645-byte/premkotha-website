@@ -1,0 +1,53 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { readDb } from "@/lib/store";
+import { Logo } from "@/components/icons";
+
+export const dynamic = "force-dynamic";
+
+/** SEO series page — findable on Google by series name, links into the app. */
+export async function generateMetadata(
+  { params }: { params: Promise<{ id: string }> }
+): Promise<Metadata> {
+  const { id } = await params;
+  const db = await readDb();
+  const s = db.series.find((x) => x.id === id);
+  if (!s) return { title: "PremKotha" };
+  return {
+    title: `${s.titleBn} — PremKotha (প্রেমকথা)`,
+    description: `${s.hookBn} ${s.episodes.length} পর্ব, প্রথম ${s.freeEpisodes} পর্ব ফ্রি। PremKotha-তে দেখুন।`,
+  };
+}
+
+export default async function SeriesPage(
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const db = await readDb();
+  const s = db.series.find((x) => x.id === id && x.published);
+  if (!s) notFound();
+
+  return (
+    <div className="admin-wrap" style={{ maxWidth: 640 }}>
+      <Logo size={36} />
+      <div className="banner" style={{ background: s.posterGradient, marginTop: 24, minHeight: 220 }}>
+        <span className="badge free" style={{ alignSelf: "flex-start" }}>FREE</span>
+        <div className="b-title">{s.titleBn}</div>
+        <div className="b-sub">{s.titleHi}</div>
+      </div>
+      <p style={{ color: "var(--muted)", lineHeight: 1.8, fontSize: 16 }}>{s.hookBn}</p>
+      <p style={{ color: "var(--muted2)", lineHeight: 1.8, marginTop: 8 }}>{s.hookHi}</p>
+      <p style={{ marginTop: 16, fontWeight: 700 }}>
+        {s.episodes.length} পর্ব · {s.genreBn} · প্রথম {s.freeEpisodes} পর্ব ফ্রি
+      </p>
+      <Link href={`/?play=${s.id}:1`} className="primary-btn"
+        style={{ display: "block", textAlign: "center", marginTop: 22 }}>
+        এখনই দেখুন — ফ্রি
+      </Link>
+      <p className="sample-note" style={{ marginTop: 18 }}>
+        PremKotha · Byte Dynamics-এর তৈরি
+      </p>
+    </div>
+  );
+}
