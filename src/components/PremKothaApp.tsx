@@ -243,8 +243,55 @@ export default function PremKothaApp() {
             showToast={showToast} />
         )}
 
+        <InstallBanner lang={lang} showToast={showToast} />
         {toast && <div className="toast">{toast}</div>}
       </div>
+    </div>
+  );
+}
+
+
+/* ================= Install to home screen (full-screen, no address bar) ================= */
+function InstallBanner({ lang, showToast }: { lang: Lang; showToast: (m: string) => void }) {
+  const [promptEvent, setPromptEvent] = useState<any>(null);
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const standalone = window.matchMedia("(display-mode: standalone)").matches
+      || window.matchMedia("(display-mode: fullscreen)").matches
+      || (navigator as any).standalone === true;
+    if (standalone) return; // already installed: full screen, no banner
+    if (localStorage.getItem("pk-install-dismissed")) return;
+    const force = new URLSearchParams(window.location.search).get("install") === "1";
+    const onPrompt = (e: Event) => { e.preventDefault(); setPromptEvent(e); setShow(true); };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    // Show hint even without the event (e.g. iOS / menu install), after a short delay.
+    const t = window.setTimeout(() => setShow(true), force ? 300 : 4000);
+    const onInstalled = () => setShow(false);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => { window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); window.clearTimeout(t); };
+  }, []);
+  if (!show) return null;
+  const bn = lang === "bn";
+  async function install() {
+    if (promptEvent) {
+      promptEvent.prompt();
+      const choice = await promptEvent.userChoice.catch(() => null);
+      if (choice?.outcome === "accepted") setShow(false);
+      setPromptEvent(null);
+    } else {
+      showToast(bn ? "ব্রাউজারের ⋮ মেনু থেকে “Add to Home screen” চাপুন" : "ब्राउज़र के ⋮ मेनू से “Add to Home screen” दबाएँ");
+    }
+  }
+  function dismiss() { localStorage.setItem("pk-install-dismissed", "1"); setShow(false); }
+  return (
+    <div className="install-banner" role="dialog" aria-label="Install PremKotha">
+      <LogoMark size={36} />
+      <div className="ib-text">
+        <div className="ib-title">{bn ? "PremKotha হোম স্ক্রিনে যোগ করুন" : "PremKotha होम स्क्रीन पर जोड़ें"}</div>
+        <div className="ib-sub">{bn ? "app-এর মতো পুরো পর্দায় চলবে, address bar থাকবে না" : "app की तरह पूरी स्क्रीन पर चलेगा"}</div>
+      </div>
+      <button className="ib-btn" onClick={install}>{bn ? "যোগ করুন" : "जोड़ें"}</button>
+      <button className="ib-close" onClick={dismiss} aria-label="Close">×</button>
     </div>
   );
 }
