@@ -37,7 +37,7 @@ export default async function SeriesPage(
     <div className="admin-wrap" style={{ maxWidth: 640 }}>
       <Logo size={36} />
       <div className="banner" style={{ background: s.posterGradient, marginTop: 24, minHeight: 320 }}>
-        {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={s.titleBn} />}
+        {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={s.titleBn} width={720} height={960} decoding="async" />}
         <div className="banner-shade" />
         <span className="badge free" style={{ alignSelf: "flex-start" }}>FREE</span>
         <div className="b-title">{s.titleBn}</div>
