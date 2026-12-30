@@ -14,6 +14,9 @@ export default function VideoPlayer({
   className,
   onTimeUpdate,
   onEnded,
+  onPlay,
+  onPause,
+  onError,
   videoRef,
 }: {
   src: string;
@@ -23,6 +26,9 @@ export default function VideoPlayer({
   className?: string;
   onTimeUpdate?: (current: number, duration: number) => void;
   onEnded?: () => void;
+  onPlay?: () => void;
+  onPause?: () => void;
+  onError?: () => void;
   videoRef?: React.RefObject<HTMLVideoElement | null>;
 }) {
   const innerRef = useRef<HTMLVideoElement | null>(null);
@@ -40,12 +46,14 @@ export default function VideoPlayer({
         // Code-split: hls.js (~120KB) loads only when an HLS stream
         // actually plays, not with the first page.
         import("hls.js").then(({ default: Hls }) => {
-          if (cancelled || !Hls.isSupported()) return;
+          if (cancelled) return;
+          if (!Hls.isSupported()) { onError?.(); return; }
           const inst = new Hls({ maxBufferLength: 30, capLevelToPlayerSize: true });
           hls = inst;
+          inst.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) onError?.(); });
           inst.loadSource(src);
           inst.attachMedia(video);
-        }).catch(() => {});
+        }).catch(() => onError?.());
       }
     } else {
       video.src = src;
@@ -73,6 +81,9 @@ export default function VideoPlayer({
         onTimeUpdate?.(v.currentTime, v.duration || 0);
       }}
       onEnded={onEnded}
+      onPlay={onPlay}
+      onPause={onPause}
+      onError={onError}
     />
   );
 }

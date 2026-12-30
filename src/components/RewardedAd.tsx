@@ -32,6 +32,7 @@ export default function RewardedAd(props: {
   fallbackLabel: string;
   seconds?: number;
   onComplete: () => void;
+  onDismiss?: () => void;
 }) {
   const total = props.seconds ?? AD_UNLOCK_SECONDS;
   const [left, setLeft] = useState(total);
@@ -57,7 +58,7 @@ export default function RewardedAd(props: {
         type: "reward",
         name: "premkotha-unlock",
         beforeReward: (showAdFn: () => void) => showAdFn(),
-        adDismissed: () => complete(),
+        adDismissed: () => { if (!doneRef.current) props.onDismiss?.(); },
         adViewed: () => complete(),
         adBreakDone: () => complete(),
       });
