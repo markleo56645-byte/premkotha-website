@@ -32,13 +32,21 @@ function getPool(): Pool {
     const url = process.env.DATABASE_URL!;
     pool = new Pool({
       connectionString: url,
-      // Render Postgres requires SSL from outside its network; the internal
-      // connection string (same region) works without it. Enable SSL when
-      // the host is not a Render-internal hostname.
-      ssl: /render\.com/.test(url) && !/\.internal/.test(url)
-        ? { rejectUnauthorized: false }
-        : undefined,
-      max: 5,
+      // SSL for Neon and for Render Postgres from outside its network;
+      // Render-internal hostnames (same region) work without it.
+      ssl:
+        (/render\.com/.test(url) && !/\.internal/.test(url)) ||
+        /neon\.tech/.test(url) ||
+        /sslmode=require/.test(url)
+          ? { rejectUnauthorized: false }
+          : undefined,
+      // Pool tuning: enough parallel queries for catalogue + unlocks
+      // without exhausting free-tier connection limits (Neon pooled
+      // endpoint). Override with DATABASE_POOL_MAX when scaling up.
+      max: Number(process.env.DATABASE_POOL_MAX || 10),
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
+      keepAlive: true,
     });
   }
   return pool;
@@ -84,7 +92,16 @@ CREATE TABLE IF NOT EXISTS pk_payments (
 CREATE TABLE IF NOT EXISTS pk_settings (
   key TEXT PRIMARY KEY,
   data JSONB NOT NULL
-);`;
+);
+-- Indexes for the queries big sites run constantly (catalogue order,
+-- session lookup/expiry, payment approval lists, duplicate-TrxID check).
+CREATE INDEX IF NOT EXISTS pk_series_pub_lang_ord ON pk_series (published, lang, ord);
+CREATE INDEX IF NOT EXISTS pk_sessions_account ON pk_sessions (account_id);
+CREATE INDEX IF NOT EXISTS pk_sessions_expires ON pk_sessions (expires_at);
+CREATE INDEX IF NOT EXISTS pk_payments_owner ON pk_payments (owner_id);
+CREATE INDEX IF NOT EXISTS pk_payments_status_created ON pk_payments (status, created_at);
+CREATE INDEX IF NOT EXISTS pk_payments_trx ON pk_payments (trx_id);
+CREATE INDEX IF NOT EXISTS pk_guests_updated ON pk_guests (updated_at);`;
 
 async function ensureSchema(): Promise<void> {
   if (!schemaReady) {
@@ -108,6 +125,23 @@ async function ensureSchema(): Promise<void> {
   await schemaReady;
 }
 
+/* Last snapshot read/written by this process, so writeDbPg only upserts
+ * rows that actually changed (a coin unlock no longer rewrites the whole
+ * catalogue/accounts/guests tables). Single-process assumption already
+ * held by the JSON store; the transaction keeps each write atomic. */
+let lastSnapshot: Map<string, string> | null = null;
+
+function snapshotOf(db: Db): Map<string, string> {
+  const m = new Map<string, string>();
+  db.series.forEach((x, i) => m.set(`series:${x.id}`, JSON.stringify([i, x])));
+  db.accounts.forEach((x) => m.set(`account:${x.id}`, JSON.stringify(x)));
+  Object.entries(db.guests).forEach(([id, st]) => m.set(`guest:${id}`, JSON.stringify(st)));
+  db.sessions.forEach((x) => m.set(`session:${x.tokenHash}`, JSON.stringify(x)));
+  db.payments.forEach((x) => m.set(`payment:${x.id}`, JSON.stringify(x)));
+  m.set("settings:main", JSON.stringify(db.settings));
+  return m;
+}
+
 async function readDbPg(): Promise<Db> {
   await ensureSchema();
   const p = getPool();
@@ -124,7 +158,7 @@ async function readDbPg(): Promise<Db> {
     await writeDbPg(seeded);
     return seeded;
   }
-  return {
+  const db: Db = {
     series: series.rows.map((r) => r.data as Series),
     settings: settings.rows[0]?.data ?? defaultSettings(),
     accounts: accounts.rows.map((r): Account => ({
@@ -145,27 +179,34 @@ async function readDbPg(): Promise<Db> {
       createdAt: new Date(r.created_at).toISOString(),
     })),
   };
+  lastSnapshot = snapshotOf(db);
+  return db;
 }
 
 async function writeDbPg(db: Db): Promise<void> {
   await ensureSchema();
+  const prev = lastSnapshot;
+  const next = snapshotOf(db);
+  const changed = (key: string) => !prev || prev.get(key) !== next.get(key);
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
-    // Series (catalogue incl. episodes as JSONB)
+    // Series (catalogue incl. episodes as JSONB) — changed rows only
     await client.query("DELETE FROM pk_series WHERE id <> ALL($1::text[])",
-      [db.series.map((s) => s.id)]);
+      [db.series.map((x) => x.id)]);
     for (let i = 0; i < db.series.length; i++) {
-      const s = db.series[i];
+      const x = db.series[i];
+      if (!changed(`series:${x.id}`)) continue;
       await client.query(
         `INSERT INTO pk_series (id,ord,lang,published,data) VALUES ($1,$2,$3,$4,$5)
          ON CONFLICT (id) DO UPDATE SET ord=$2,lang=$3,published=$4,data=$5`,
-        [s.id, i, s.lang, s.published, JSON.stringify(s)]);
+        [x.id, i, x.lang, x.published, JSON.stringify(x)]);
     }
-    // Accounts
+    // Accounts — changed rows only
     await client.query("DELETE FROM pk_accounts WHERE id <> ALL($1::text[])",
       [db.accounts.map((a) => a.id)]);
     for (const a of db.accounts) {
+      if (!changed(`account:${a.id}`)) continue;
       await client.query(
         `INSERT INTO pk_accounts (id,email,name,password_hash,google_sub,state,created_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7)
@@ -173,42 +214,49 @@ async function writeDbPg(db: Db): Promise<void> {
         [a.id, a.email, a.name, a.passwordHash ?? null, a.googleSub ?? null,
          JSON.stringify(a.state), a.createdAt]);
     }
-    // Guests
+    // Guests — changed rows only
     const guestIds = Object.keys(db.guests);
     await client.query("DELETE FROM pk_guests WHERE id <> ALL($1::text[])", [guestIds]);
     for (const [id, state] of Object.entries(db.guests)) {
+      if (!changed(`guest:${id}`)) continue;
       await client.query(
         `INSERT INTO pk_guests (id,state,updated_at) VALUES ($1,$2,now())
          ON CONFLICT (id) DO UPDATE SET state=$2,updated_at=now()`,
         [id, JSON.stringify(state)]);
     }
-    // Sessions
+    // Sessions — changed rows only
     await client.query("DELETE FROM pk_sessions WHERE token_hash <> ALL($1::text[])",
-      [db.sessions.map((s) => s.tokenHash)]);
-    for (const s of db.sessions) {
+      [db.sessions.map((x) => x.tokenHash)]);
+    for (const x of db.sessions) {
+      if (!changed(`session:${x.tokenHash}`)) continue;
       await client.query(
         `INSERT INTO pk_sessions (token_hash,account_id,expires_at) VALUES ($1,$2,$3)
          ON CONFLICT (token_hash) DO UPDATE SET account_id=$2,expires_at=$3`,
-        [s.tokenHash, s.accountId, s.expiresAt]);
+        [x.tokenHash, x.accountId, x.expiresAt]);
     }
-    // Payments
+    // Payments — changed rows only
     await client.query("DELETE FROM pk_payments WHERE id <> ALL($1::text[])",
       [db.payments.map((x) => x.id)]);
     for (const x of db.payments) {
+      if (!changed(`payment:${x.id}`)) continue;
       await client.query(
         `INSERT INTO pk_payments (id,owner_id,pack_id,method,phone,trx_id,status,created_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (id) DO UPDATE SET status=$7`,
         [x.id, x.ownerId, x.packId, x.method, x.phone, x.trxId, x.status, x.createdAt]);
     }
-    // Settings
-    await client.query(
-      `INSERT INTO pk_settings (key,data) VALUES ('main',$1)
-       ON CONFLICT (key) DO UPDATE SET data=$1`,
-      [JSON.stringify(db.settings)]);
+    // Settings — only when changed
+    if (changed("settings:main")) {
+      await client.query(
+        `INSERT INTO pk_settings (key,data) VALUES ('main',$1)
+         ON CONFLICT (key) DO UPDATE SET data=$1`,
+        [JSON.stringify(db.settings)]);
+    }
     await client.query("COMMIT");
+    lastSnapshot = next;
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
+    lastSnapshot = null; // force full rewrite next time
     throw e;
   } finally {
     client.release();
@@ -268,6 +316,13 @@ export async function writeDb(db: Db): Promise<void> {
 
 export function dbMode(): "postgres" | "json" {
   return usePg() ? "postgres" : "json";
+}
+
+/** Lightweight DB ping for /api/health. */
+export async function pingDb(): Promise<void> {
+  if (!usePg()) return;
+  await ensureSchema();
+  await getPool().query("SELECT 1");
 }
 
 /* ---------------- Viewer / actor ---------------- */
