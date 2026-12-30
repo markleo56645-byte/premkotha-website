@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { readDb, writeDb, resolveActor, startSession, googleEnabled } from "@/lib/store";
+import { readDb, writeDb, resolveActor, startSession, googleEnabled, parseCookies } from "@/lib/store";
 import { newUserState } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,9 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const origin = process.env.APP_URL || process.env.SITE_URL || url.origin;
   const code = url.searchParams.get("code");
-  if (!googleEnabled() || !code) {
+  const stateOk = !!url.searchParams.get("state") &&
+    url.searchParams.get("state") === parseCookies(req)["pk_oauth_state"];
+  if (!googleEnabled() || !code || !stateOk) {
     return NextResponse.redirect(`${origin}/?tab=profile&auth=google-failed`);
   }
   try {
@@ -33,7 +35,7 @@ export async function GET(req: Request) {
     const profile = await profileRes.json();
     const email = String(profile.email ?? "").toLowerCase();
     const sub = String(profile.sub ?? "");
-    if (!email || !sub) throw new Error("no profile");
+    if (!email || !sub || profile.email_verified === false) throw new Error("no profile");
 
     const db = await readDb();
     const actor = resolveActor(db, req);
