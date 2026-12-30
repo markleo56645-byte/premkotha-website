@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readDb, writeDb, resolveActor, isVipActive, publicUser, googleEnabled, dbMode } from "@/lib/store";
+import { resolveVideoUrl } from "@/lib/video";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
         const open =
           ep.n <= x.freeEpisodes || vip ||
           actor.state.unlocked.includes(`${x.id}:${ep.n}`);
-        return { ...ep, videoUrl: open ? ep.videoUrl : "", locked: !open };
+        return { ...ep, videoUrl: open ? resolveVideoUrl(ep.videoUrl) : "", locked: !open };
       }),
     }));
   const res = NextResponse.json({
