@@ -20,16 +20,21 @@ export async function POST(req: Request) {
     action?: string; seriesId?: string; episode?: number;
   };
   const st = actor.state;
-  if (action === "toggleSave" && seriesId) {
-    st.savedSeries = st.savedSeries.includes(seriesId)
-      ? st.savedSeries.filter((x) => x !== seriesId)
-      : [...st.savedSeries, seriesId];
-  } else if (action === "toggleLike" && seriesId) {
-    st.likedSeries = st.likedSeries.includes(seriesId)
-      ? st.likedSeries.filter((x) => x !== seriesId)
-      : [...st.likedSeries, seriesId];
-  } else if (action === "progress" && seriesId && episode) {
-    st.progress[seriesId] = episode;
+  const target = seriesId ? db.series.find((x) => x.id === seriesId && x.published) : undefined;
+  if (!target) {
+    return NextResponse.json({ error: "series not found" }, { status: 404 });
+  }
+  if (action === "toggleSave") {
+    st.savedSeries = st.savedSeries.includes(target.id)
+      ? st.savedSeries.filter((x) => x !== target.id)
+      : [...st.savedSeries, target.id];
+  } else if (action === "toggleLike") {
+    st.likedSeries = st.likedSeries.includes(target.id)
+      ? st.likedSeries.filter((x) => x !== target.id)
+      : [...st.likedSeries, target.id];
+  } else if (action === "progress" && episode &&
+      Number.isInteger(episode) && episode >= 1 && episode <= target.episodes.length) {
+    st.progress[target.id] = episode;
   } else {
     return NextResponse.json({ error: "unknown action" }, { status: 400 });
   }
