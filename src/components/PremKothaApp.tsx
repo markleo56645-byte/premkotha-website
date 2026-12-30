@@ -1032,6 +1032,8 @@ function Profile(props: {
               <div className="poster" style={{ background: s.posterGradient }}>
                 {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
                 <div className="poster-shade" />
+                <span className="play-chip">{Icon.play(16)}</span>
+                <span className="continue-progress"><i style={{ width: `${Math.min(100, Math.max(4, (ep / Math.max(1, s.episodes.length)) * 100))}%` }} /></span>
                 <div className="p-title">{title(s, lang)}</div>
               </div>
               <div className="meta">{title(s, lang)}</div>
