@@ -1,34 +1,40 @@
 import { NextResponse } from "next/server";
-import { readDb, writeDb, isVipActive } from "@/lib/store";
+import { readDb, writeDb, resolveActor, isVipActive, publicUser } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-/** Sample-user state + small actions (save/like/progress).
- *  Real accounts (phone/Google login) replace the sample user later. */
-export async function GET() {
+/** Current viewer state + save/like/progress actions (account or guest). */
+export async function GET(req: Request) {
   const db = await readDb();
-  return NextResponse.json({ user: db.user, vip: isVipActive(db) });
+  const actor = resolveActor(db, req);
+  if (actor.setCookie) await writeDb(db);
+  const res = NextResponse.json({ user: publicUser(actor), vip: isVipActive(actor.state) });
+  if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+  return res;
 }
 
 export async function POST(req: Request) {
   const db = await readDb();
-  const body = await req.json().catch(() => ({}));
-  const { action, seriesId, episode } = body as {
+  const actor = resolveActor(db, req);
+  const { action, seriesId, episode } = (await req.json().catch(() => ({}))) as {
     action?: string; seriesId?: string; episode?: number;
   };
+  const st = actor.state;
   if (action === "toggleSave" && seriesId) {
-    db.user.savedSeries = db.user.savedSeries.includes(seriesId)
-      ? db.user.savedSeries.filter((x) => x !== seriesId)
-      : [...db.user.savedSeries, seriesId];
+    st.savedSeries = st.savedSeries.includes(seriesId)
+      ? st.savedSeries.filter((x) => x !== seriesId)
+      : [...st.savedSeries, seriesId];
   } else if (action === "toggleLike" && seriesId) {
-    db.user.likedSeries = db.user.likedSeries.includes(seriesId)
-      ? db.user.likedSeries.filter((x) => x !== seriesId)
-      : [...db.user.likedSeries, seriesId];
+    st.likedSeries = st.likedSeries.includes(seriesId)
+      ? st.likedSeries.filter((x) => x !== seriesId)
+      : [...st.likedSeries, seriesId];
   } else if (action === "progress" && seriesId && episode) {
-    db.user.progress[seriesId] = episode;
+    st.progress[seriesId] = episode;
   } else {
     return NextResponse.json({ error: "unknown action" }, { status: 400 });
   }
   await writeDb(db);
-  return NextResponse.json({ user: db.user, vip: isVipActive(db) });
+  const res = NextResponse.json({ user: publicUser(actor), vip: isVipActive(st) });
+  if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+  return res;
 }
