@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
  * Redirect URI to register: <site>/api/auth/google/callback
  */
 export async function GET(req: Request) {
-  const origin = new URL(req.url).origin;
+  const origin = process.env.APP_URL || process.env.SITE_URL || new URL(req.url).origin;
   if (!googleEnabled()) {
     return NextResponse.redirect(`${origin}/?tab=profile&auth=google-not-configured`);
   }
