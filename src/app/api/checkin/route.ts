@@ -1,34 +1,39 @@
 import { NextResponse } from "next/server";
-import { readDb, writeDb } from "@/lib/store";
+import { readDb, writeDb, resolveActor, publicUser } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-const CHECKIN_REWARDS = [5, 5, 10, 10, 15, 15, 30]; // day 1..7 coins
-
-/** Daily check-in + rewarded-ad coin grant (simulated ad in v1). */
+/** Daily check-in + rewarded-ad coin grant. Rewards come from admin settings. */
 export async function POST(req: Request) {
   const db = await readDb();
+  const actor = resolveActor(db, req);
+  const st = actor.state;
   const { action } = (await req.json().catch(() => ({}))) as { action?: string };
   const today = new Date().toISOString().slice(0, 10);
+  const rewards = db.settings.checkinRewards?.length ? db.settings.checkinRewards : [5,5,10,10,15,15,30];
 
   if (action === "checkin") {
-    if (db.user.lastCheckin === today) {
-      return NextResponse.json({ error: "already_checked_in", user: db.user }, { status: 409 });
+    if (st.lastCheckin === today) {
+      return NextResponse.json({ error: "already_checked_in", user: publicUser(actor) }, { status: 409 });
     }
-    const dayIndex = db.user.checkinDay % 7;
-    const reward = CHECKIN_REWARDS[dayIndex];
-    db.user.coins += reward;
-    db.user.checkinDay = dayIndex + 1;
-    db.user.lastCheckin = today;
+    const dayIndex = st.checkinDay % rewards.length;
+    const reward = rewards[dayIndex];
+    st.coins += reward;
+    st.checkinDay = dayIndex + 1;
+    st.lastCheckin = today;
     await writeDb(db);
-    return NextResponse.json({ ok: true, reward, user: db.user });
+    const res = NextResponse.json({ ok: true, reward, user: publicUser(actor) });
+    if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+    return res;
   }
 
   if (action === "adCoin") {
-    // v1 simulated rewarded ad; production verifies AdMob SSV callback.
-    db.user.coins += 5;
+    const reward = db.settings.adCoinReward ?? 5;
+    st.coins += reward;
     await writeDb(db);
-    return NextResponse.json({ ok: true, reward: 5, user: db.user });
+    const res = NextResponse.json({ ok: true, reward, user: publicUser(actor) });
+    if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+    return res;
   }
 
   return NextResponse.json({ error: "unknown action" }, { status: 400 });
