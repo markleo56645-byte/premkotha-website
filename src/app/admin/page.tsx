@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Logo } from "@/components/icons";
-import type { PaymentRequest, Series } from "@/lib/types";
+import type { PaymentRequest, Series, Settings } from "@/lib/types";
+import { defaultSettings } from "@/lib/types";
 
 /** Admin panel — only for Mark. Password gate via ADMIN_PASSWORD env var. */
 export default function AdminPage() {
@@ -17,6 +18,12 @@ export default function AdminPage() {
     episodeCount: 60, freeEpisodes: 5, coinCost: 10, videoUrl: "", posterUrl: "",
   });
   const [epForm, setEpForm] = useState({ seriesId: "", videoUrl: "", subtitleBn: "", subtitleHi: "" });
+  const [settings, setSettings] = useState<Settings>(defaultSettings());
+  const [dbMode, setDbMode] = useState("");
+  const [stats, setStats] = useState({ accounts: 0, guests: 0, pendingPayments: 0 });
+  const [manageId, setManageId] = useState("");
+  const [posterDraft, setPosterDraft] = useState<Record<string, string>>({});
+  const [epDraft, setEpDraft] = useState<Record<string, string>>({});
 
   const headers = useCallback(
     () => ({ "Content-Type": "application/json", "x-admin-password": password }),
@@ -29,6 +36,9 @@ export default function AdminPage() {
     const data = await res.json();
     setSeries(data.series);
     setPayments(data.payments);
+    if (data.settings) setSettings(data.settings);
+    setDbMode(data.dbMode ?? "");
+    if (data.stats) setStats(data.stats);
   }, [headers]);
 
   useEffect(() => {
@@ -50,8 +60,34 @@ export default function AdminPage() {
   useEffect(() => { if (authed) load(); }, [authed, load]);
 
   async function patch(body: object) {
-    await fetch("/api/admin/series", { method: "PATCH", headers: headers(), body: JSON.stringify(body) });
+    const res = await fetch("/api/admin/series", { method: "PATCH", headers: headers(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) setMsg(`Error: ${data.error ?? res.status}`);
     load();
+    return res.ok;
+  }
+
+  async function saveSettings() {
+    if (await patch({ action: "updateSettings", settings })) {
+      setMsg("Settings সেভ হয়েছে — দাম ও নম্বর এখন ওয়েবসাইটে চালু।");
+    }
+  }
+
+  function uploadPoster(seriesId: string, file: File) {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 720 / img.width);
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      patch({ seriesId, posterUrl: dataUrl }).then((ok) =>
+        ok && setMsg("Poster বসেছে।"));
+    };
+    img.src = url;
   }
 
   async function addSeries() {
@@ -101,8 +137,54 @@ export default function AdminPage() {
     <div className="admin-wrap">
       <Logo size={36} />
       <h1 style={{ marginTop: 14 }}>Prem<span className="kotha">Kotha</span> Admin</h1>
-      <p className="admin-sub">সিরিজ/পর্ব যোগ করুন, ফ্রি পর্ব ঠিক করুন, publish করুন, bKash/Nagad payment অনুমোদন করুন।</p>
+      <p className="admin-sub">সিরিজ/পর্ব যোগ করুন, ফ্রি পর্ব ঠিক করুন, publish করুন, bKash/Nagad payment অনুমোদন করুন।
+        <br />Database: <b>{dbMode === "postgres" ? "PostgreSQL (স্থায়ী)" : "JSON (শুধু local পরীক্ষা)"}</b>
+        {" "}· Account: {stats.accounts} · অতিথি: {stats.guests} · Pending payment: {stats.pendingPayments}</p>
       {msg && <p style={{ color: "#4ade80", marginBottom: 16, fontWeight: 600 }}>{msg}</p>}
+
+      <div className="admin-card">
+        <h2>দাম ও payment নম্বর / Prices &amp; payment numbers</h2>
+        <div className="form-grid">
+          <div><label className="fl">VIP দাম (৳/মাস)</label>
+            <input className="field" type="number" value={settings.vipPriceBdt}
+              onChange={(e) => setSettings({ ...settings, vipPriceBdt: Number(e.target.value) })} /></div>
+          <div><label className="fl">বিজ্ঞাপনে coin (প্রতিবার)</label>
+            <input className="field" type="number" value={settings.adCoinReward}
+              onChange={(e) => setSettings({ ...settings, adCoinReward: Number(e.target.value) })} /></div>
+          <div><label className="fl">আপনার bKash নম্বর (দর্শক এই নম্বরে টাকা পাঠাবে)</label>
+            <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.bkashNumber}
+              onChange={(e) => setSettings({ ...settings, bkashNumber: e.target.value })} /></div>
+          <div><label className="fl">আপনার Nagad নম্বর</label>
+            <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.nagadNumber}
+              onChange={(e) => setSettings({ ...settings, nagadNumber: e.target.value })} /></div>
+        </div>
+        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Coin প্যাক</h3>
+        {settings.coinPacks.map((pack, i) => (
+          <div key={pack.id} className="form-grid" style={{ marginBottom: 10 }}>
+            <div><label className="fl">Coin</label>
+              <input className="field" type="number" value={pack.coins} onChange={(e) => {
+                const coinPacks = [...settings.coinPacks];
+                coinPacks[i] = { ...pack, coins: Number(e.target.value) };
+                setSettings({ ...settings, coinPacks });
+              }} /></div>
+            <div><label className="fl">বোনাস coin</label>
+              <input className="field" type="number" value={pack.bonus} onChange={(e) => {
+                const coinPacks = [...settings.coinPacks];
+                coinPacks[i] = { ...pack, bonus: Number(e.target.value) };
+                setSettings({ ...settings, coinPacks });
+              }} /></div>
+            <div><label className="fl">দাম (৳)</label>
+              <input className="field" type="number" value={pack.priceBdt} onChange={(e) => {
+                const coinPacks = [...settings.coinPacks];
+                coinPacks[i] = { ...pack, priceBdt: Number(e.target.value) };
+                setSettings({ ...settings, coinPacks });
+              }} /></div>
+          </div>
+        ))}
+        <button className="primary-btn" style={{ marginTop: 8 }} onClick={saveSettings}>
+          Settings সেভ করুন
+        </button>
+      </div>
 
       <div className="admin-card">
         <h2>সিরিজ তালিকা / Series ({series.length})</h2>
@@ -114,7 +196,10 @@ export default function AdminPage() {
             <tbody>
               {series.map((s) => (
                 <tr key={s.id}>
-                  <td><b>{s.titleBn}</b><br /><span style={{ color: "var(--muted2)", fontSize: 12 }}>{s.id}</span></td>
+                  <td><div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                    {s.posterUrl && <img className="admin-thumb" src={s.posterUrl} alt="" />}
+                    <span><b>{s.titleBn}</b><br /><span style={{ color: "var(--muted2)", fontSize: 12 }}>{s.id}</span></span>
+                  </div></td>
                   <td>{s.lang === "bn" ? "বাংলা" : "हिन्दी"}</td>
                   <td>{s.episodes.length}</td>
                   <td>
@@ -128,7 +213,11 @@ export default function AdminPage() {
                       onBlur={(e) => patch({ seriesId: s.id, coinCost: Number(e.target.value) })} />
                   </td>
                   <td><span className={`pill ${s.published ? "on" : "off"}`}>{s.published ? "Published" : "Hidden"}</span></td>
-                  <td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    <button className="small-btn" style={{ marginRight: 8 }}
+                      onClick={() => setManageId(manageId === s.id ? "" : s.id)}>
+                      Poster/পর্ব
+                    </button>
                     <button className="small-btn"
                       onClick={() => patch({ seriesId: s.id, published: !s.published })}>
                       {s.published ? "Unpublish" : "Publish"}
@@ -140,6 +229,51 @@ export default function AdminPage() {
           </table>
         </div>
       </div>
+
+      {series.filter((s) => s.id === manageId).map((s) => (
+        <div className="admin-card" key={s.id}>
+          <h2>{s.titleBn} — Poster ও পর্বের ভিডিও</h2>
+          <div className="form-grid">
+            <div className="full"><label className="fl">Poster URL (https://… অথবা /posters/…)</label>
+              <input className="field" placeholder="https://…"
+                value={posterDraft[s.id] ?? (s.posterUrl?.startsWith("data:") ? "" : s.posterUrl ?? "")}
+                onChange={(e) => setPosterDraft({ ...posterDraft, [s.id]: e.target.value })} /></div>
+          </div>
+          <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+            <button className="small-btn gold"
+              onClick={() => patch({ seriesId: s.id, posterUrl: posterDraft[s.id] ?? "" })
+                .then((ok) => ok && setMsg("Poster URL বসেছে।"))}>
+              Poster URL সেভ
+            </button>
+            <label className="small-btn" style={{ cursor: "pointer" }}>
+              ছবি upload করুন
+              <input type="file" accept="image/*" style={{ display: "none" }}
+                onChange={(e) => e.target.files?.[0] && uploadPoster(s.id, e.target.files[0])} />
+            </label>
+          </div>
+          <h3 style={{ margin: "20px 0 6px", fontSize: 15 }}>
+            পর্বের ভিডিও URL ({s.episodes.length} পর্ব) — আসল ড্রামার HLS/MP4 link বসান
+          </h3>
+          <div style={{ maxHeight: 420, overflowY: "auto" }}>
+            {s.episodes.map((ep) => {
+              const key = `${s.id}:${ep.n}`;
+              return (
+                <div className="ep-row" key={key}>
+                  <b>পর্ব {ep.n}</b>
+                  <input className="field" placeholder="https://…/episode.m3u8 বা .mp4"
+                    value={epDraft[key] ?? ep.videoUrl}
+                    onChange={(e) => setEpDraft({ ...epDraft, [key]: e.target.value })} />
+                  <button className="small-btn gold"
+                    onClick={() => patch({ action: "updateEpisode", seriesId: s.id, episode: ep.n, videoUrl: epDraft[key] ?? ep.videoUrl })
+                      .then((ok) => ok && setMsg(`পর্ব ${ep.n}-এর ভিডিও বসেছে।`))}>
+                    সেভ
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
 
       <div className="admin-card">
         <h2>নতুন সিরিজ যোগ করুন / Add series</h2>
