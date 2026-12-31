@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb, writeDb, resolveActor, isVipActive, publicUser, googleEnabled, dbMode } from "@/lib/store";
+import { readDb, writeDb, resolveActor, isVipActive, publicUser, googleEnabled, dbMode, viewsInDays } from "@/lib/store";
 import { resolveVideoUrl } from "@/lib/video";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +15,30 @@ export async function GET(req: Request) {
   const series = db.series
     .filter((x) => x.published)
     .filter((x) => !lang || x.lang === lang)
-    .map((x) => ({
-      ...x,
+    .map((x) => {
+      const { viewDays: _buckets, ...pub } = x;
+      const viewsToday = viewsInDays(x, 1);
+      const viewsWeek = viewsInDays(x, 7);
+      const viewsMonth = viewsInDays(x, 30);
+      return {
+      ...pub,
+      // Real counted views (v9) — never the legacy seed display strings.
+      viewCount: x.viewCount ?? 0,
+      viewsToday,
+      viewsWeek,
+      viewsMonth,
+      // Android v2 app field names for the same values.
+      viewsDaily: viewsToday,
+      viewsWeekly: viewsWeek,
+      viewsMonthly: viewsMonth,
       episodes: x.episodes.map((ep) => {
         const open =
           ep.n <= x.freeEpisodes || vip ||
           actor.state.unlocked.includes(`${x.id}:${ep.n}`);
         return { ...ep, videoUrl: open ? resolveVideoUrl(ep.videoUrl) : "", locked: !open };
       }),
-    }));
+      };
+    });
   const res = NextResponse.json({
     series, user: publicUser(actor), vip,
     settings: db.settings,

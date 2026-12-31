@@ -36,7 +36,13 @@ function makeEpisodes(count: number, seedOffset: number): Episode[] {
 
 function s(partial: Omit<Series, "episodes"> & { episodeCount: number; seedOffset: number }): Series {
   const { episodeCount, seedOffset, ...rest } = partial;
-  return { ...rest, posterUrl: rest.posterUrl ?? `/posters/${rest.id}.jpg`, episodes: makeEpisodes(episodeCount, seedOffset) };
+  return {
+    ...rest,
+    posterUrl: rest.posterUrl ?? `/posters/${rest.id}.jpg`,
+    viewCount: rest.viewCount ?? 0,
+    viewDays: rest.viewDays ?? {},
+    episodes: makeEpisodes(episodeCount, seedOffset),
+  };
 }
 
 export function seedDb(): Db {
@@ -151,5 +157,7 @@ export function newUserState(name = "অতিথি দর্শক"): UserStat
     progress: {},
     checkinDay: 0,
     lastCheckin: null,
+    autoUnlock: false,
+    notifCoinClaimed: false,
   };
 }

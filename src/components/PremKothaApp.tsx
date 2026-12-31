@@ -4,7 +4,7 @@ import { Icon, Logo, LogoMark } from "./icons";
 import dynamic from "next/dynamic";
 // Code-split heavy pieces: player + rewarded-ad load on demand.
 const VideoPlayer = dynamic(() => import("./VideoPlayer"), { ssr: false });
-import { strings, num } from "@/lib/i18n";
+import { strings, num, fmtViews } from "@/lib/i18n";
 import { AD_UNLOCK_SECONDS, defaultSettings } from "@/lib/types";
 import type { Lang, Series, Settings } from "@/lib/types";
 const RewardedAd = dynamic(() => import("./RewardedAd"), { ssr: false });
@@ -14,20 +14,48 @@ export interface ViewerState {
   name: string; coins: number; vipUntil: string | null;
   unlocked: string[]; savedSeries: string[]; likedSeries: string[];
   progress: Record<string, number>; checkinDay: number; lastCheckin: string | null;
+  adCoinDay?: string | null; adCoinCount?: number;
+  autoUnlock?: boolean; notifCoinClaimed?: boolean;
   loggedIn: boolean; email: string | null;
 }
 type UserState = ViewerState;
 
-type Tab = "home" | "discover" | "rewards" | "profile";
-type ApiSeries = Series & { episodes: (Series["episodes"][number] & { locked: boolean })[] };
+// v9 arrangement (ShortFree-style layout, PremKotha identity):
+// Discover | For You (feed) | Rewards | My Shows | Profile.
+// Opens on Discover like ShortFree; the feed is one tap away.
+type Tab = "discover" | "foryou" | "rewards" | "myshows" | "profile";
+type DiscoverSub = "popular" | "rank" | "new";
+type RankPeriod = "daily" | "weekly" | "monthly";
+type ApiSeries = Series & {
+  viewCount: number; viewsToday: number; viewsWeek: number; viewsMonth: number;
+  episodes: (Series["episodes"][number] & { locked: boolean })[];
+};
+const periodViews = (s: ApiSeries, p: RankPeriod) =>
+  p === "daily" ? s.viewsToday : p === "weekly" ? s.viewsWeek : s.viewsMonth;
+/** Newest first: admin createdAt when present, else catalogue order (new
+ *  series are unshifted to the front by admin, seed order as fallback). */
+const byNewest = (list: ApiSeries[]) =>
+  list.map((s, i) => ({ s, i })).sort((a, b) => {
+    const ta = a.s.createdAt ? Date.parse(a.s.createdAt) : NaN;
+    const tb = b.s.createdAt ? Date.parse(b.s.createdAt) : NaN;
+    if (!Number.isNaN(ta) && !Number.isNaN(tb)) return tb - ta;
+    if (!Number.isNaN(ta)) return -1;
+    if (!Number.isNaN(tb)) return 1;
+    return a.i - b.i;
+  }).map((x) => x.s);
+const byViews = (list: ApiSeries[], p?: RankPeriod) =>
+  [...list].sort((a, b) =>
+    (p ? periodViews(b, p) - periodViews(a, p) : 0) || b.viewCount - a.viewCount);
 
 const title = (s: Series, lang: Lang) => (lang === "bn" ? s.titleBn : s.titleHi);
 const hook = (s: Series, lang: Lang) => (lang === "bn" ? s.hookBn : s.hookHi);
 const genre = (s: Series, lang: Lang) => (lang === "bn" ? s.genreBn : s.genreHi);
+const todayDhakaClient = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 
 export default function PremKothaApp() {
   const [lang, setLang] = useState<Lang>("bn");
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>("discover");
   const [feedMode, setFeedMode] = useState<"following" | "foryou">("foryou");
   const [allSeries, setAllSeries] = useState<ApiSeries[]>([]);
   const [user, setUser] = useState<UserState | null>(null);
@@ -42,6 +70,10 @@ export default function PremKothaApp() {
   const [unlockTarget, setUnlockTarget] = useState<{ series: ApiSeries; episode: number } | null>(null);
   const [toast, setToast] = useState("");
   const [loadError, setLoadError] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [discoverSub, setDiscoverSub] = useState<DiscoverSub>("popular");
+  const [rankPeriod, setRankPeriod] = useState<RankPeriod>("daily");
   const [showSplash, setShowSplash] = useState(true);
   const L = strings(lang);
 
@@ -87,8 +119,15 @@ export default function PremKothaApp() {
   // Deep link for screenshots/testing: /?tab=discover, /?play=seriesId:ep
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const t = q.get("tab") as Tab | null;
-    if (t && ["home", "discover", "rewards", "profile"].includes(t)) setTab(t);
+    const t = q.get("tab");
+    if (t === "home") setTab("foryou"); // legacy deep link
+    else if (t && ["discover", "foryou", "rewards", "myshows", "profile"].includes(t)) setTab(t as Tab);
+    const sub = q.get("sub");
+    if (sub && ["popular", "rank", "new"].includes(sub)) setDiscoverSub(sub as DiscoverSub);
+    const period = q.get("period");
+    if (period && ["daily", "weekly", "monthly"].includes(period)) setRankPeriod(period as RankPeriod);
+    if (q.get("search") === "1") setSearchOpen(true);
+    if (q.get("notif") === "1") setNotifOpen(true);
     if (q.get("lang") === "hi") changeLang("hi");
     if (q.get("nosplash")) setShowSplash(false);
     if (q.get("auth") === "ok") showToast(strings("bn").welcomeBack);
@@ -101,6 +140,11 @@ export default function PremKothaApp() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const play = q.get("play");
+    const sheetId = q.get("sheet");
+    if (sheetId && allSeries.length && !sheetSeries) {
+      const s = allSeries.find((x) => x.id === sheetId);
+      if (s) setSheetSeries(s);
+    }
     if (play && allSeries.length && !playing) {
       const [id, ep] = play.split(":");
       const s = allSeries.find((x) => x.id === id);
@@ -126,13 +170,46 @@ export default function PremKothaApp() {
     [user, vip]
   );
 
+  // Real view counting: only when a player actually opens.
+  const countView = useCallback((seriesId: string) => {
+    setAllSeries((list) => list.map((x) => x.id === seriesId
+      ? { ...x, viewCount: x.viewCount + 1, viewsToday: x.viewsToday + 1,
+          viewsWeek: x.viewsWeek + 1, viewsMonth: x.viewsMonth + 1 }
+      : x));
+    fetch("/api/view", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seriesId }),
+    }).catch(() => {});
+  }, []);
+
   async function openEpisode(s: ApiSeries, ep: number) {
     if (isLocked(s, ep)) {
+      // Auto-unlock (Profile toggle, default off): spend coins without
+      // the sheet only when the saved preference is on and balance covers
+      // it. The server re-checks both before deducting.
+      if (user?.autoUnlock && user.coins >= s.coinCost) {
+        try {
+          const res = await fetch("/api/unlock", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ seriesId: s.id, episode: ep, method: "auto" }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            setUser((u) => (u ? { ...u, coins: data.coins, unlocked: data.unlocked } : u));
+            showToast(L.autoUnlocked);
+            setSheetSeries(null);
+            setPlaying({ series: s, episode: ep });
+            countView(s.id);
+            return;
+          }
+        } catch { /* fall through to the unlock sheet */ }
+      }
       setUnlockTarget({ series: s, episode: ep });
       return;
     }
     setSheetSeries(null);
     setPlaying({ series: s, episode: ep });
+    countView(s.id);
     fetch("/api/me", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "progress", seriesId: s.id, episode: ep }),
@@ -158,6 +235,7 @@ export default function PremKothaApp() {
     setUser((u) => (u ? { ...u, coins: data.coins, unlocked: data.unlocked } : u));
     setUnlockTarget(null);
     showToast(L.unlocked);
+    countView(series.id);
     await load();
     const fresh = allSeries.find((x) => x.id === series.id) ?? series;
     setPlaying({ series: fresh, episode });
@@ -217,11 +295,14 @@ export default function PremKothaApp() {
             <div className="skel skel-line w40" />
             <div className="skel-row"><div className="skel skel-card" /><div className="skel skel-card" /><div className="skel skel-card" /></div>
           </div>
-        ) : tab === "home" ? (
+        ) : tab === "foryou" ? (
           <HomeFeed
             series={feedSeries} lang={lang} L={L} user={user}
             feedMode={feedMode} setFeedMode={setFeedMode}
             onRewards={() => setTab("rewards")}
+            onSearch={() => setSearchOpen(true)}
+            onNotifications={() => setNotifOpen(true)}
+            notifDot={!!user && user.lastCheckin !== todayDhakaClient()}
             isLocked={isLocked}
             onWatch={(s) => openEpisode(s, user?.progress[s.id] ?? 1)}
             onOpenSheet={setSheetSeries}
@@ -230,32 +311,51 @@ export default function PremKothaApp() {
             showToast={showToast}
           />
         ) : (
-          <div className="screen">
-            {tab === "discover" && (
-              <Discover series={catalogue} lang={lang} setLang={changeLang} L={L}
-                onOpenSheet={setSheetSeries} onWatch={(s) => openEpisode(s, 1)} />
-            )}
-            {tab === "rewards" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
-            {tab === "rewards" && user && (
-              <Rewards lang={lang} L={L} user={user} vip={vip} settings={settings}
-                initialPack={payPack}
-                onUser={setUser} showToast={showToast} />
-            )}
-            {tab === "profile" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
-            {tab === "profile" && user && (
-              <Profile series={allSeries} lang={lang} setLang={changeLang} L={L}
-                user={user} vip={vip} onOpenSheet={setSheetSeries}
-                onWatch={(s, ep) => openEpisode(s, ep)} showToast={showToast}
-                onLogin={() => setAuthOpen(true)}
-                onUser={(u, v) => { setUser(u); setVip(v); }} />
-            )}
-          </div>
+          <>
+            <TopBar L={L} coins={user?.coins ?? 0}
+              notifDot={!!user && user.lastCheckin !== todayDhakaClient()}
+              onSearch={() => setSearchOpen(true)}
+              onNotifications={() => setNotifOpen(true)}
+              onCoins={() => setTab("rewards")} />
+            <div className="screen">
+              {tab === "discover" && (
+                <Discover series={catalogue} lang={lang} setLang={changeLang} L={L}
+                  sub={discoverSub} setSub={setDiscoverSub}
+                  period={rankPeriod} setPeriod={setRankPeriod}
+                  progress={user?.progress ?? {}}
+                  onOpenSheet={setSheetSeries}
+                  onWatch={(s, ep) => openEpisode(s, ep)} />
+              )}
+              {tab === "rewards" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
+              {tab === "rewards" && user && (
+                <Rewards lang={lang} L={L} user={user} vip={vip} settings={settings}
+                  initialPack={payPack}
+                  onUser={setUser} showToast={showToast} />
+              )}
+              {tab === "myshows" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
+              {tab === "myshows" && user && (
+                <MyShows series={allSeries} lang={lang} L={L} user={user}
+                  onOpenSheet={setSheetSeries}
+                  onWatch={(s, ep) => openEpisode(s, ep)}
+                  onDiscover={() => setTab("discover")} />
+              )}
+              {tab === "profile" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
+              {tab === "profile" && user && (
+                <Profile lang={lang} setLang={changeLang} L={L}
+                  user={user} vip={vip} showToast={showToast}
+                  onLogin={() => setAuthOpen(true)}
+                  onBuyCoins={() => setTab("rewards")}
+                  onUser={(u, v) => { setUser(u); setVip(v); }} />
+              )}
+            </div>
+          </>
         )}
 
-        <nav className="tabs" aria-label="PremKotha">
-          <button aria-current={tab === "home" ? "page" : undefined} className={tab === "home" ? "active" : ""} onClick={() => setTab("home")}>{Icon.home}{L.home}</button>
-          <button aria-current={tab === "discover" ? "page" : undefined} className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>{Icon.search}{L.discover}</button>
+        <nav className="tabs tabs-5" aria-label="PremKotha">
+          <button aria-current={tab === "discover" ? "page" : undefined} className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>{Icon.compass}{L.discover}</button>
+          <button aria-current={tab === "foryou" ? "page" : undefined} className={tab === "foryou" ? "active" : ""} onClick={() => setTab("foryou")}>{Icon.playCircle}{L.forYou}</button>
           <button aria-current={tab === "rewards" ? "page" : undefined} className={tab === "rewards" ? "active" : ""} onClick={() => setTab("rewards")}>{Icon.gift}{L.rewards}</button>
+          <button aria-current={tab === "myshows" ? "page" : undefined} className={tab === "myshows" ? "active" : ""} onClick={() => setTab("myshows")}>{Icon.shows}{L.myShows}</button>
           <button aria-current={tab === "profile" ? "page" : undefined} className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}>{Icon.user}{L.profile}</button>
         </nav>
 
@@ -290,14 +390,146 @@ export default function PremKothaApp() {
             showToast={showToast} />
         )}
 
-        {tab === "home" && !playing && !sheetSeries && !unlockTarget && !authOpen &&
+        {(tab === "discover" || tab === "foryou") && !playing && !sheetSeries && !unlockTarget && !authOpen && !searchOpen && !notifOpen &&
           <InstallBanner lang={lang} showToast={showToast} />}
+        {searchOpen && (
+          <SearchOverlay series={allSeries} lang={lang} L={L}
+            onClose={() => setSearchOpen(false)}
+            onOpenSheet={(s) => { setSearchOpen(false); setSheetSeries(s); }} />
+        )}
+        {notifOpen && (
+          <NotificationsPanel series={catalogue} lang={lang} L={L} user={user}
+            onClose={() => setNotifOpen(false)}
+            onOpenSheet={(s) => { setNotifOpen(false); setSheetSeries(s); }}
+            onRewards={() => { setNotifOpen(false); setTab("rewards"); }} />
+        )}
         {toast && <div className="toast">{toast}</div>}
       </div>
     </div>
   );
 }
 
+
+
+/* ================= Top bar (main tabs) ================= */
+function TopBar(props: {
+  L: ReturnType<typeof strings>; coins: number; notifDot: boolean;
+  onSearch: () => void; onNotifications: () => void; onCoins: () => void;
+}) {
+  const { L } = props;
+  return (
+    <header className="topbar">
+      <span className="topbar-brand"><LogoMark size={30} /><span>Prem<span className="kotha">Kotha</span></span></span>
+      <span className="topbar-actions">
+        <button className="topbar-btn" onClick={props.onSearch} aria-label={L.search}>{Icon.search}</button>
+        <button className="topbar-btn" onClick={props.onNotifications} aria-label={L.notifications}>
+          {Icon.bell}{props.notifDot && <i className="notif-dot" />}
+        </button>
+        <button className="coin-pill" onClick={props.onCoins} aria-label={`${L.myCoins}: ${props.coins}`}>
+          <span style={{ color: "var(--gold)", display: "grid" }}>{Icon.coin(17)}</span>
+          {props.coins}
+        </button>
+      </span>
+    </header>
+  );
+}
+
+/* ================= Search overlay ================= */
+function SearchOverlay(props: {
+  series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>;
+  onClose: () => void; onOpenSheet: (s: ApiSeries) => void;
+}) {
+  const { series, lang, L } = props;
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { inputRef.current?.focus(); }, []);
+  const q = query.trim().toLowerCase();
+  const results = q
+    ? series.filter((s) =>
+        [s.titleBn, s.titleHi, s.genreBn, s.genreHi, s.hookBn, s.hookHi]
+          .some((x) => x.toLowerCase().includes(q)))
+    : [];
+  const popular = byViews(series.filter((s) => s.lang === lang)).slice(0, 6);
+  return (
+    <div className="overlay-page" role="dialog" aria-modal="true" aria-label={L.search}>
+      <div className="overlay-head">
+        <button className="icon-btn" onClick={props.onClose} aria-label={L.back}>{Icon.back}</button>
+        <div className="search search-overlay">
+          {Icon.search}
+          <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder={L.search} type="search" aria-label={L.search} autoComplete="off" />
+          {query && <button className="search-clear" onClick={() => setQuery("")} aria-label={L.close}>×</button>}
+        </div>
+      </div>
+      <div className="overlay-body">
+        {!q && (
+          <>
+            <div className="row-head"><h3>{Icon.flame} {L.popularSearches}</h3></div>
+            <div className="chips chips-wrap">
+              {popular.map((s) => (
+                <button key={s.id} className="chip" onClick={() => props.onOpenSheet(s)}>{title(s, lang)}</button>
+              ))}
+            </div>
+            <div className="empty-state">{L.searchHint}</div>
+          </>
+        )}
+        {q && results.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
+        {q && results.length > 0 && (
+          <div className="grid">
+            {results.map((s) => (
+              <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ================= Notifications panel =================
+ * Derived from the real catalogue + viewer state only: newest series,
+ * and today's unclaimed check-in. No invented announcements. */
+function NotificationsPanel(props: {
+  series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>;
+  user: UserState | null;
+  onClose: () => void; onOpenSheet: (s: ApiSeries) => void; onRewards: () => void;
+}) {
+  const { series, lang, L, user } = props;
+  const newest = byNewest(series).slice(0, 4);
+  const checkinPending = !!user && user.lastCheckin !== todayDhakaClient();
+  return (
+    <div className="overlay-page" role="dialog" aria-modal="true" aria-label={L.notifications}>
+      <div className="overlay-head">
+        <button className="icon-btn" onClick={props.onClose} aria-label={L.back}>{Icon.back}</button>
+        <h2 className="overlay-title">{L.notifications}</h2>
+      </div>
+      <div className="overlay-body">
+        {checkinPending && (
+          <button className="notif-item" onClick={props.onRewards}>
+            <span className="notif-ic gold">{Icon.gift}</span>
+            <span className="notif-text"><b>{L.notifCheckin}</b><small>{L.notifCheckinSub}</small></span>
+            <span className="notif-arrow">›</span>
+          </button>
+        )}
+        {newest.map((s) => (
+          <button key={s.id} className="notif-item" onClick={() => props.onOpenSheet(s)}>
+            <span className="notif-thumb" style={{ background: s.posterGradient }}>
+              {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt="" width={720} height={960} loading="lazy" decoding="async" />}
+            </span>
+            <span className="notif-text">
+              <b>{L.notifNewSeries}: {title(s, lang)}</b>
+              <small>{num(s.episodes.length, lang)} {L.episode} · {genre(s, lang)} · {Icon.eye(12)} {fmtViews(s.viewCount, lang)}</small>
+            </span>
+            <span className="notif-arrow">›</span>
+          </button>
+        ))}
+        {!checkinPending && newest.length === 0 && (
+          <div className="empty-state">{L.notifEmpty}</div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /* ================= Install to home screen (full-screen, no address bar) ================= */
 function InstallBanner({ lang, showToast }: { lang: Lang; showToast: (m: string) => void }) {
@@ -350,6 +582,7 @@ function HomeFeed(props: {
   user: UserState | null;
   feedMode: "following" | "foryou"; setFeedMode: (m: "following" | "foryou") => void;
   onRewards: () => void; onWatch: (s: ApiSeries) => void;
+  onSearch: () => void; onNotifications: () => void; notifDot: boolean;
   onOpenSheet: (s: ApiSeries) => void;
   onToggleSave: (id: string) => void; onToggleLike: (id: string) => void;
   showToast: (m: string) => void;
@@ -378,15 +611,25 @@ function HomeFeed(props: {
 
   return (
     <div style={{ position: "relative", flex: 1, overflow: "hidden" }}>
-      <div className="feed-top">
-        <span className="feed-logo" aria-label="PremKotha"><LogoMark size={32} /></span>
+      <div className="feed-top feed-top-v9">
+        <span className="feed-logo" aria-label="PremKotha"><LogoMark size={30} /></span>
         <div className="feed-tabs">
           <button className={props.feedMode === "following" ? "active" : ""}
             onClick={() => props.setFeedMode("following")}>{L.following}</button>
           <button className={props.feedMode === "foryou" ? "active" : ""}
             onClick={() => props.setFeedMode("foryou")}>{L.forYou}</button>
         </div>
-        <button className="gift-btn" onClick={props.onRewards} aria-label={L.rewards}>{Icon.gift}</button>
+        <span className="feed-actions">
+          <button className="gift-btn" onClick={props.onSearch} aria-label={L.search}>{Icon.search}</button>
+          <button className="gift-btn" onClick={props.onNotifications} aria-label={L.notifications}>
+            {Icon.bell}{props.notifDot && <i className="notif-dot" />}
+          </button>
+          <button className="coin-pill coin-pill-feed" onClick={props.onRewards}
+            aria-label={`${L.myCoins}: ${user?.coins ?? 0}`}>
+            <span style={{ color: "var(--gold)", display: "grid" }}>{Icon.coin(16)}</span>
+            {user?.coins ?? 0}
+          </button>
+        </span>
       </div>
 
       <div className="feed" ref={feedRef}>
@@ -409,7 +652,7 @@ function HomeFeed(props: {
               <div className="rail">
                 <button className={liked ? "on" : ""} aria-pressed={!!liked} aria-label={L.like}
                   onClick={() => props.onToggleLike(s.id)}>
-                  <span className="ic">{Icon.heart(!!liked)}</span>{s.likes}
+                  <span className="ic">{Icon.heart(!!liked)}</span>{L.like}
                 </button>
                 <button onClick={() => props.onOpenSheet(s)} aria-label={L.episodes}>
                   <span className="ic">{Icon.list}</span>{num(s.episodes.length, lang)}
@@ -471,6 +714,7 @@ function PosterCard({ s, lang, L, rank, onClick }: {
         <div className="poster-shade" />
         {s.freeEpisodes > 0 && <span className="badge free">{L.free}</span>}
         {rank !== undefined && <span className="rank">{num(rank, lang)}</span>}
+        <span className="poster-views">{Icon.eye(12)} {fmtViews(s.viewCount, lang)}</span>
         <div className="p-title">{title(s, lang)}</div>
       </div>
       <div className="meta">{title(s, lang)}</div>
@@ -482,78 +726,135 @@ function PosterCard({ s, lang, L, rank, onClick }: {
 function Discover(props: {
   series: ApiSeries[]; lang: Lang; setLang: (l: Lang) => void;
   L: ReturnType<typeof strings>;
-  onOpenSheet: (s: ApiSeries) => void; onWatch: (s: ApiSeries) => void;
+  sub: DiscoverSub; setSub: (s: DiscoverSub) => void;
+  period: RankPeriod; setPeriod: (p: RankPeriod) => void;
+  progress: Record<string, number>;
+  onOpenSheet: (s: ApiSeries) => void; onWatch: (s: ApiSeries, ep: number) => void;
 }) {
-  const { series, lang, L } = props;
-  const [query, setQuery] = useState("");
+  const { series, lang, L, sub, period } = props;
   const [chip, setChip] = useState<string>("all");
   const genres = useMemo(
     () => Array.from(new Set(series.map((s) => genre(s, lang)))),
     [series, lang]
   );
-  const q = query.trim().toLowerCase();
-  const filtered = series.filter((s) =>
-    (chip === "all" || genre(s, lang) === chip) &&
-    (!q || [s.titleBn, s.titleHi, s.genreBn, s.genreHi].some((x) => x.toLowerCase().includes(q)))
-  );
-  const featured = series[1] ?? series[0];
+  const popular = useMemo(() => byViews(series), [series]);
+  const newest = useMemo(() => byNewest(series), [series]);
+  const ranked = useMemo(() => byViews(series, period), [series, period]);
+  const featured = popular[0];
+  const chipFiltered = chip === "all" ? null : series.filter((s) => genre(s, lang) === chip);
 
   return (
-    <div className="page">
-      <div className="page-head">
-        <Logo size={30} />
-        <div className="lang-toggle">
+    <div className="page page-v9">
+      <div className="discover-head">
+        <div className="subtabs" role="tablist" aria-label={L.discover}>
+          <button role="tab" aria-selected={sub === "popular"}
+            className={sub === "popular" ? "active" : ""} onClick={() => props.setSub("popular")}>{L.popular}</button>
+          <button role="tab" aria-selected={sub === "rank"}
+            className={sub === "rank" ? "active" : ""} onClick={() => props.setSub("rank")}>{L.topRank}</button>
+          <button role="tab" aria-selected={sub === "new"}
+            className={sub === "new" ? "active" : ""} onClick={() => props.setSub("new")}>{L.newTab}</button>
+        </div>
+        <div className="lang-toggle lang-toggle-sm">
           <button className={lang === "bn" ? "active" : ""} onClick={() => props.setLang("bn")}>বাংলা</button>
           <button className={lang === "hi" ? "active" : ""} onClick={() => props.setLang("hi")}>हिन्दी</button>
         </div>
       </div>
 
-      <div className="search">
-        {Icon.search}
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={L.search}
-          type="search" aria-label={L.search} autoComplete="off" />
-      </div>
-
-      {featured && !query && chip === "all" && (
-        <div className="banner" style={{ background: featured.posterGradient }}
-          onClick={() => props.onOpenSheet(featured)}>
-          {featured.posterUrl && <img className="banner-img" src={featured.posterUrl} alt={title(featured, lang)} width={720} height={960} decoding="async" fetchPriority="high" />}
-          <div className="banner-shade" />
-          <span className="badge vip" style={{ alignSelf: "flex-start" }}>{L.vipPremiere}</span>
-          <div className="b-title">{title(featured, lang)}</div>
-          <div className="b-sub">{hook(featured, lang)}</div>
-        </div>
-      )}
-
-      <div className="chips">
-        <button className={`chip ${chip === "all" ? "active" : ""}`} onClick={() => setChip("all")}>{L.all}</button>
-        {genres.map((g) => (
-          <button key={g} className={`chip ${chip === g ? "active" : ""}`} onClick={() => setChip(g)}>{g}</button>
-        ))}
-      </div>
-
-      {query || chip !== "all" ? (
-        <div className="grid">
-          {filtered.map((s) => (
-            <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
-          ))}
-          {filtered.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
-        </div>
-      ) : (
+      {sub === "rank" ? (
         <>
-          <div className="row-head"><h3>{Icon.flame} {L.popularToday}</h3><button type="button" className="see-all" onClick={() => { setChip("all"); setQuery(""); }}>{L.seeAll}</button></div>
-          <div className="poster-row">
-            {series.map((s, i) => (
-              <PosterCard key={s.id} s={s} lang={lang} L={L} rank={i + 1}
-                onClick={() => props.onOpenSheet(s)} />
+          <div className="period-toggle" role="tablist" aria-label={L.topRank}>
+            {(["daily", "weekly", "monthly"] as RankPeriod[]).map((p) => (
+              <button key={p} role="tab" aria-selected={period === p}
+                className={period === p ? "active" : ""} onClick={() => props.setPeriod(p)}>
+                {p === "daily" ? L.daily : p === "weekly" ? L.weekly : L.monthly}
+              </button>
             ))}
           </div>
-          <div className="row-head"><h3>{L.newArrivals}</h3><button type="button" className="see-all" onClick={() => { setChip("all"); setQuery(""); }}>{L.seeAll}</button></div>
+          <div className="rank-list">
+            {ranked.map((s, i) => (
+              <button key={s.id} type="button" className="rank-item" onClick={() => props.onOpenSheet(s)}>
+                <span className={`rank-num ${i < 3 ? "top" : ""}`}>{num(i + 1, lang)}</span>
+                <span className="rank-thumb" style={{ background: s.posterGradient }}>
+                  {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+                </span>
+                <span className="rank-text">
+                  <b>{title(s, lang)}</b>
+                  <small>{genre(s, lang)} · {num(s.episodes.length, lang)} {L.episode}</small>
+                </span>
+                <span className="rank-views">{Icon.eye(13)} {fmtViews(periodViews(s, period), lang)}</span>
+              </button>
+            ))}
+            {ranked.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
+          </div>
+        </>
+      ) : sub === "new" ? (
+        <>
+          <div className="row-head"><h3>{L.newReleases}</h3></div>
           <div className="grid">
-            {[...series].reverse().map((s) => (
+            {newest.map((s) => (
               <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
             ))}
+            {newest.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
           </div>
+        </>
+      ) : (
+        <>
+          {featured && (
+            <div className="banner banner-v9" style={{ background: featured.posterGradient }}
+              onClick={() => props.onOpenSheet(featured)}>
+              {featured.posterUrl && <img className="banner-img" src={featured.posterUrl} alt={title(featured, lang)} width={720} height={960} decoding="async" fetchPriority="high" />}
+              <div className="banner-shade" />
+              <span className="badge vip" style={{ alignSelf: "flex-start" }}>{L.vipPremiere}</span>
+              <div className="b-title">{title(featured, lang)}</div>
+              <div className="b-sub">{hook(featured, lang)}</div>
+              <div className="b-meta">{Icon.eye(13)} {fmtViews(featured.viewCount, lang)} {L.views}</div>
+              <button type="button" className="banner-play" aria-label={L.watchNow}
+                onClick={(e) => { e.stopPropagation(); props.onWatch(featured, props.progress[featured.id] ?? 1); }}>
+                {Icon.play(20)}
+              </button>
+            </div>
+          )}
+
+          <div className="chips">
+            <button className={`chip ${chip === "all" ? "active" : ""}`} onClick={() => setChip("all")}>{L.all}</button>
+            {genres.map((g) => (
+              <button key={g} className={`chip ${chip === g ? "active" : ""}`} onClick={() => setChip(g)}>{g}</button>
+            ))}
+          </div>
+
+          {chipFiltered ? (
+            <div className="grid" style={{ marginTop: 14 }}>
+              {chipFiltered.map((s) => (
+                <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
+              ))}
+              {chipFiltered.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
+            </div>
+          ) : (
+            <>
+              <div className="row-head"><h3>{Icon.flame} {L.popularNow}</h3>
+                <button type="button" className="see-all" onClick={() => props.setSub("rank")}>{L.seeAll}</button></div>
+              <div className="poster-row">
+                {popular.map((s) => (
+                  <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
+                ))}
+              </div>
+              <div className="row-head"><h3>{L.newReleases}</h3>
+                <button type="button" className="see-all" onClick={() => props.setSub("new")}>{L.seeAll}</button></div>
+              <div className="poster-row">
+                {newest.map((s) => (
+                  <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
+                ))}
+              </div>
+              <div className="row-head"><h3><span className="gold-ic">{Icon.trophy}</span> {L.topRanked}</h3>
+                <button type="button" className="see-all" onClick={() => props.setSub("rank")}>{L.seeAll}</button></div>
+              <div className="poster-row">
+                {ranked.map((s, i) => (
+                  <PosterCard key={s.id} s={s} lang={lang} L={L} rank={i + 1}
+                    onClick={() => props.onOpenSheet(s)} />
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </div>
@@ -593,7 +894,7 @@ function SeriesSheet(props: {
           <div>
             <h3>{title(s, lang)}</h3>
             <div className="sub" style={{ color: "var(--muted2)", fontSize: 13, marginTop: 4 }}>
-              {num(s.episodes.length, lang)} {L.episode} · {genre(s, lang)} · {s.views}
+              {num(s.episodes.length, lang)} {L.episode} · {genre(s, lang)} · {fmtViews(s.viewCount, lang)} {L.views}
             </div>
             <div className="hook">{hook(s, lang)}</div>
           </div>
@@ -871,10 +1172,44 @@ function Rewards(props: {
     finally { setPayBusy(false); }
   }
 
-  return (
-    <div className="page">
-      <div className="page-head"><Logo size={30} /></div>
+  const adUsedToday = user.adCoinDay === today ? (user.adCoinCount ?? 0) : 0;
+  const adLeft = Math.max(0, 10 - adUsedToday);
+  const [notifBusy, setNotifBusy] = useState(false);
 
+  // Notification coin: granted once, only after the browser really
+  // grants permission. Denied/unsupported -> honest message, no coin.
+  async function enableNotifications() {
+    if (user.notifCoinClaimed) return;
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      props.showToast(L.notifUnsupported);
+      return;
+    }
+    setNotifBusy(true);
+    try {
+      const permission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+      if (permission !== "granted") {
+        props.showToast(L.notifDenied);
+        return;
+      }
+      const res = await fetch("/api/checkin", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "notificationCoin" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.user) props.onUser(data.user);
+      if (res.ok) props.showToast(`+${num(data.reward, lang)} coin`);
+      else if (res.status !== 409) props.showToast(L.loadError);
+    } catch {
+      props.showToast(L.loadError);
+    } finally {
+      setNotifBusy(false);
+    }
+  }
+
+  return (
+    <div className="page page-v9">
       <div className="coin-hero">
         <span style={{ color: "var(--gold)" }}>{Icon.coin(44)}</span>
         <div>
@@ -902,10 +1237,21 @@ function Rewards(props: {
           <RewardedAd watchingLabel={L.adWatching} fallbackLabel={L.adFallback}
             onComplete={adCoinDone} onDismiss={() => setAdPlaying(false)} />
         ) : (
-          <button className="ghost-btn" onClick={() => setAdPlaying(true)}>
-            {L.watchAdCoin}
+          <button className="ghost-btn" disabled={adLeft <= 0} onClick={() => setAdPlaying(true)}>
+            {adLeft > 0
+              ? `${L.watchAdCoin} · ${L.adCoinLeft} ${num(adLeft, lang)} ${L.adCoinTimes}`
+              : L.adCoinLimit}
           </button>
         )}
+      </div>
+
+      <div className="card notif-card">
+        <h3>{Icon.bell} {L.notifCoinTitle}</h3>
+        <p className="card-sub">{L.notifCoinSub} · <b className="gold-text">+{num(settings.notificationCoinReward ?? 20, lang)} coin</b></p>
+        <button className="primary-btn" disabled={!!user.notifCoinClaimed || notifBusy}
+          onClick={enableNotifications}>
+          {user.notifCoinClaimed ? L.notifClaimed : L.notifEnable}
+        </button>
       </div>
 
       <div className="vip-card">
@@ -970,26 +1316,105 @@ function Rewards(props: {
   );
 }
 
-/* ================= Profile ================= */
-function Profile(props: {
-  series: ApiSeries[]; lang: Lang; setLang: (l: Lang) => void;
-  L: ReturnType<typeof strings>; user: UserState; vip: boolean;
+/* ================= My Shows =================
+ * Continue watching / Saved / Finished. Finished is derived from
+ * progress reaching the last episode — no extra tracking table. */
+function MyShows(props: {
+  series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>; user: UserState;
   onOpenSheet: (s: ApiSeries) => void;
   onWatch: (s: ApiSeries, ep: number) => void;
-  showToast: (m: string) => void;
-  onLogin: () => void;
-  onUser: (u: UserState, vip: boolean) => void;
+  onDiscover: () => void;
 }) {
   const { series, lang, L, user } = props;
-  const continueWatching = Object.entries(user.progress)
+  const withProgress = Object.entries(user.progress)
     .map(([id, ep]) => ({ s: series.find((x) => x.id === id), ep }))
     .filter((x) => x.s) as { s: ApiSeries; ep: number }[];
-  const myList = series.filter((s) => user.savedSeries.includes(s.id));
+  const continuing = withProgress.filter(({ s, ep }) => ep < s.episodes.length);
+  const finished = withProgress.filter(({ s, ep }) => ep >= s.episodes.length);
+  const saved = series.filter((s) => user.savedSeries.includes(s.id));
+
+  const continueCard = ({ s, ep }: { s: ApiSeries; ep: number }, done: boolean) => (
+    <button type="button" key={s.id} className="poster-card"
+      onClick={() => (done ? props.onOpenSheet(s) : props.onWatch(s, ep))}
+      aria-label={title(s, lang)}>
+      <div className="poster" style={{ background: s.posterGradient }}>
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+        <div className="poster-shade" />
+        {done
+          ? <span className="badge vip">{L.finishedBadge}</span>
+          : <span className="play-chip">{Icon.play(16)}</span>}
+        <span className="continue-progress"><i style={{ width: `${Math.min(100, Math.max(4, (ep / Math.max(1, s.episodes.length)) * 100))}%` }} /></span>
+        <div className="p-title">{title(s, lang)}</div>
+      </div>
+      <div className="meta">{title(s, lang)}</div>
+      <div className="sub">{L.episode} {num(ep, lang)} / {num(s.episodes.length, lang)}</div>
+    </button>
+  );
 
   return (
-    <div className="page">
-      <div className="page-head"><Logo size={30} /></div>
+    <div className="page page-v9">
+      <div className="row-head row-head-first"><h3>{L.continueWatching}</h3></div>
+      {continuing.length ? (
+        <div className="poster-row">{continuing.map((x) => continueCard(x, false))}</div>
+      ) : (
+        <div className="empty-state">{L.emptyContinue}
+          <div style={{ marginTop: 12 }}>
+            <button className="primary-btn btn-inline" onClick={props.onDiscover}>{L.discover}</button>
+          </div>
+        </div>
+      )}
 
+      <div className="row-head"><h3>{L.savedList}</h3></div>
+      {saved.length ? (
+        <div className="poster-row">
+          {saved.map((s) => (
+            <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
+          ))}
+        </div>
+      ) : <div className="empty-state">{L.emptySaved}</div>}
+
+      <div className="row-head"><h3>{L.finished}</h3></div>
+      {finished.length ? (
+        <div className="poster-row">{finished.map((x) => continueCard(x, true))}</div>
+      ) : <div className="empty-state">{L.emptyFinished}</div>}
+    </div>
+  );
+}
+
+/* ================= Profile ================= */
+function Profile(props: {
+  lang: Lang; setLang: (l: Lang) => void;
+  L: ReturnType<typeof strings>; user: UserState; vip: boolean;
+  showToast: (m: string) => void;
+  onLogin: () => void;
+  onBuyCoins: () => void;
+  onUser: (u: UserState, vip: boolean) => void;
+}) {
+  const { lang, L, user } = props;
+  const [autoBusy, setAutoBusy] = useState(false);
+
+  async function toggleAutoUnlock() {
+    const next = !user.autoUnlock;
+    props.onUser({ ...user, autoUnlock: next }, props.vip); // optimistic
+    setAutoBusy(true);
+    try {
+      const res = await fetch("/api/me", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "setAutoUnlock", value: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error("save failed");
+      if (data.user) props.onUser(data.user, !!data.vip);
+    } catch {
+      props.onUser(user, props.vip); // roll back
+      props.showToast(L.loadError);
+    } finally {
+      setAutoBusy(false);
+    }
+  }
+
+  return (
+    <div className="page page-v9">
       <div className="profile-head">
         <div className="avatar">{(user.loggedIn ? user.name : "P").slice(0, 1).toUpperCase()}</div>
         <div>
@@ -1000,7 +1425,7 @@ function Profile(props: {
         </div>
       </div>
       {user.loggedIn ? (
-        <button className="ghost-btn" style={{ marginBottom: 18 }} onClick={async () => {
+        <button className="ghost-btn" style={{ marginBottom: 18, marginTop: 0 }} onClick={async () => {
           try {
             const res = await fetch("/api/auth/logout", { method: "POST" });
             const data = await res.json();
@@ -1012,47 +1437,26 @@ function Profile(props: {
           onClick={props.onLogin}>{L.login}</button>
       )}
 
-      <div className="stat-row">
-        <div className="stat">
-          <div className="v">{num(user.coins, lang)}</div>
-          <div className="k">{L.myCoins}</div>
+      <div className="wallet-card">
+        <div className="wallet-main">
+          <span style={{ color: "var(--gold)", display: "grid" }}>{Icon.wallet}</span>
+          <div>
+            <div className="wallet-amt">{num(user.coins, lang)} coin</div>
+            <div className="wallet-lbl">{L.wallet}{props.vip ? ` · VIP ✓` : ` · ${L.vipOff}`}</div>
+          </div>
         </div>
-        <div className="stat">
-          <div className="v">{props.vip ? "VIP ✓" : "—"}</div>
-          <div className="k">{props.vip ? L.vipStatus : L.vipOff}</div>
-        </div>
+        <button className="wallet-buy" onClick={props.onBuyCoins}>{L.buyCoins}</button>
       </div>
 
-      <div className="row-head"><h3>{L.continueWatching}</h3></div>
-      {continueWatching.length ? (
-        <div className="poster-row">
-          {continueWatching.map(({ s, ep }) => (
-            <button type="button" key={s.id} className="poster-card" onClick={() => props.onWatch(s, ep)}
-              aria-label={title(s, lang)}>
-              <div className="poster" style={{ background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
-                <div className="poster-shade" />
-                <span className="play-chip">{Icon.play(16)}</span>
-                <span className="continue-progress"><i style={{ width: `${Math.min(100, Math.max(4, (ep / Math.max(1, s.episodes.length)) * 100))}%` }} /></span>
-                <div className="p-title">{title(s, lang)}</div>
-              </div>
-              <div className="meta">{title(s, lang)}</div>
-              <div className="sub">{L.episode} {num(ep, lang)} / {num(s.episodes.length, lang)}</div>
-            </button>
-          ))}
+      <div className="menu-list">
+        <div className="menu-item">
+          <span className="menu-text"><b>{L.autoUnlock}</b><small>{L.autoUnlockSub}</small></span>
+          <button type="button" role="switch" aria-checked={!!user.autoUnlock}
+            aria-label={L.autoUnlock} disabled={autoBusy}
+            className={`switch ${user.autoUnlock ? "on" : ""}`} onClick={toggleAutoUnlock}>
+            <i />
+          </button>
         </div>
-      ) : <div className="empty-state">{L.emptyContinue}</div>}
-
-      <div className="row-head"><h3>{L.myList}</h3></div>
-      {myList.length ? (
-        <div className="poster-row">
-          {myList.map((s) => (
-            <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
-          ))}
-        </div>
-      ) : <div className="empty-state">{L.emptyList}</div>}
-
-      <div className="menu-list" style={{ marginTop: 22 }}>
         <div className="menu-item">
           {L.language}
           <span className="lang-toggle">

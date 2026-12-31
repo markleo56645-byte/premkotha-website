@@ -1,4 +1,39 @@
-# PremKotha (প্রেমকথা) — Website v2 (সব আসল)
+# PremKotha (প্রেমকথা) — Website v9 (৫-ট্যাব সাজানো)
+
+**v9-তে যা বদলালো / What changed in v9** (ShortFree-style arrangement,
+original PremKotha name/colors/logo — near-black, pink-red, gold VIP/coin):
+
+- **৫টা bottom tab:** খুঁজুন (Discover) | তোমার জন্য (For You feed) |
+  পুরস্কার (Rewards) | আমার শো (My Shows) | প্রোফাইল (Profile)।
+  সাইট খোলে Discover-এ; feed এক tap দূরে। Following|For You toggle
+  feed-এর ভেতরেই।
+- **Top bar (সব main tab-এ):** PremKotha logo, search, bell
+  (notifications), coin pill (tap করলে Rewards)।
+- **Discover:** Popular / Top Rank / New sub-tab + বাংলা|हिन्दी toggle,
+  বড় featured banner (play বোতামসহ), poster row (এখন জনপ্রিয় / নতুন
+  এসেছে / শীর্ষে থাকা) — poster-এ আসল view count।
+- **Top Rank:** আজ / এই সপ্তাহ / এই মাস toggle, নম্বরসহ ranked list
+  (প্রথম ৩ সোনালি)। View আসলেই গোনা হয় — episode player খুললেই
+  count বাড়ে, Dhaka দিন অনুযায়ী bucket; বানানো সংখ্যা নেই, শুরুতে ০।
+- **Rewards:** প্রতিদিন বাড়তে থাকা check-in coin (দিন ১–৭:
+  ৫/১০/১৫/২০/২৫/৩০/৫০, admin থেকে বদলানো যায়), বিজ্ঞাপনে coin
+  (দিনে সর্বোচ্চ ১০ বার), নোটিফিকেশন চালু করলে একবারের coin
+  (আসল permission পেলেই; admin-এ পরিমাণ বদলানো যায়), VIP card,
+  coin pack, bKash/Nagad payment আগের মতোই।
+- **আমার শো:** যেখানে থেমেছিলেন (progressসহ) / সংরক্ষিত / শেষ করা।
+- **Profile:** wallet (coin + VIP), coin কিনুন, Auto-unlock toggle
+  (চালু থাকলে coin থাকা অবস্থায় তালাবদ্ধ পর্ব নিজে খুলে যাবে —
+  server-এও যাচাই হয়, default বন্ধ), ভাষা, login/logout, privacy।
+- **Search:** নাম/ধরন দিয়ে খোঁজা (দুই ভাষার নামেই), জনপ্রিয় ড্রামার
+  shortcut। **Notifications:** নতুন সিরিজ + আজকের check-in — আসল
+  catalogue/state থেকে, বানানো খবর নেই।
+- Backend আগের নিয়মেই: প্রথম ৫ পর্ব ফ্রি, তালাবদ্ধ পর্বের URL API
+  পাঠায় না, coin/VIP/বিজ্ঞাপন unlock, email+Google login, Nagad
+  payment, AdSense hook, admin panel। নতুন field সব পুরনো Neon
+  database-এর JSONB-র ভেতরেই — আলাদা migration লাগে না।
+- Service worker v9, version 9.0.0 (`/api/health`-এও)।
+
+---
 
 বাংলা ও হিন্দি ছোট ড্রামার ওয়েবসাইট। Byte Dynamics-এর তৈরি।
 Bengali + Hindi short-drama website by Byte Dynamics, built the way real

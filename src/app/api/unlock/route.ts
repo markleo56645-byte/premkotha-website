@@ -6,7 +6,10 @@ export const dynamic = "force-dynamic";
 
 /**
  * Episode unlock — enforced on the server, never trusted from the browser.
- * method: "coin" (deduct coins) | "ad" (rewarded ad completed) | "vip".
+ * method: "coin" (deduct coins) | "ad" (rewarded ad completed) | "vip" |
+ * "auto" (v9 auto-unlock: only when the viewer saved autoUnlock=true;
+ * deducts coins like "coin", otherwise refuses — the client cannot
+ * spend coins silently without that stored preference).
  * First N episodes are free; VIP opens everything. On success returns the
  * episode video URL. (In production the URL should be a short-lived
  * signed CDN link once video storage supports signing.)
@@ -28,7 +31,9 @@ export async function POST(req: Request) {
     ep.n <= series.freeEpisodes || isVipActive(st) || st.unlocked.includes(key);
 
   if (!alreadyOpen) {
-    if (method === "coin") {
+    if (method === "auto" && !st.autoUnlock) {
+      return NextResponse.json({ error: "auto_unlock_off" }, { status: 403 });
+    } else if (method === "coin" || method === "auto") {
       if (st.coins < series.coinCost) {
         return NextResponse.json(
           { error: "not_enough_coins", coins: st.coins, cost: series.coinCost },
