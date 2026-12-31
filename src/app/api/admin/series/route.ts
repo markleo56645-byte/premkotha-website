@@ -72,6 +72,7 @@ export async function POST(req: Request) {
     coinCost: Math.max(1, Number(body.coinCost) || 10),
     published: body.published !== false,
     views: "০", likes: "০",
+    viewCount: 0, viewDays: {}, createdAt: new Date().toISOString(),
     episodes: Array.from({ length: episodeCount }, (_, i) => ({
       n: i + 1,
       titleBn: `পর্ব ${i + 1}`,
@@ -111,6 +112,9 @@ export async function PATCH(req: Request) {
     if (s.bkashNumber !== undefined) db.settings.bkashNumber = String(s.bkashNumber).trim().slice(0, 20);
     if (s.nagadNumber !== undefined) db.settings.nagadNumber = String(s.nagadNumber).trim().slice(0, 20);
     if (s.adCoinReward !== undefined) db.settings.adCoinReward = Math.max(0, Number(s.adCoinReward) || 0);
+    if (s.notificationCoinReward !== undefined) {
+      db.settings.notificationCoinReward = Math.max(0, Number(s.notificationCoinReward) || 0);
+    }
     if (Array.isArray(s.checkinRewards)) {
       db.settings.checkinRewards = s.checkinRewards.slice(0, 7).map((n: unknown) => Math.max(0, Number(n) || 0));
     }
