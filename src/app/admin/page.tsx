@@ -171,6 +171,15 @@ export default function AdminPage() {
           <div><label className="fl">Your bKash number (viewers send money here)</label>
             <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.bkashNumber}
               onChange={(e) => setSettings({ ...settings, bkashNumber: e.target.value })} /></div>
+          <div><label className="fl">Android app version code (update notice)</label>
+            <input className="field" type="number" min={0} value={settings.appVersionCode ?? 7}
+              onChange={(e) => setSettings({ ...settings, appVersionCode: Number(e.target.value) })} /></div>
+          <div><label className="fl">Android app version name</label>
+            <input className="field" placeholder="7.0" value={settings.appVersionName ?? "7.0"}
+              onChange={(e) => setSettings({ ...settings, appVersionName: e.target.value })} /></div>
+          <div><label className="fl">Android app download link</label>
+            <input className="field" placeholder="https://…" value={settings.appDownloadUrl ?? ""}
+              onChange={(e) => setSettings({ ...settings, appDownloadUrl: e.target.value })} /></div>
           <div><label className="fl">Your Nagad number</label>
             <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.nagadNumber}
               onChange={(e) => setSettings({ ...settings, nagadNumber: e.target.value })} /></div>
