@@ -33,13 +33,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "series not found" }, { status: 404 });
   }
   if (action === "toggleSave") {
-    st.savedSeries = st.savedSeries.includes(target.id)
+    const has = st.savedSeries.includes(target.id);
+    st.savedSeries = has
       ? st.savedSeries.filter((x) => x !== target.id)
       : [...st.savedSeries, target.id];
+    target.saveCount = Math.max(0, (target.saveCount ?? 0) + (has ? -1 : 1));
   } else if (action === "toggleLike") {
-    st.likedSeries = st.likedSeries.includes(target.id)
+    const has = st.likedSeries.includes(target.id);
+    st.likedSeries = has
       ? st.likedSeries.filter((x) => x !== target.id)
       : [...st.likedSeries, target.id];
+    target.likeCount = Math.max(0, (target.likeCount ?? 0) + (has ? -1 : 1));
   } else if (action === "progress" && episode &&
       Number.isInteger(episode) && episode >= 1 && episode <= target.episodes.length) {
     st.progress[target.id] = episode;
@@ -47,7 +51,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "unknown action" }, { status: 400 });
   }
   await writeDb(db);
-  const res = NextResponse.json({ user: publicUser(actor), vip: isVipActive(st) });
+  const res = NextResponse.json({
+    user: publicUser(actor), vip: isVipActive(st),
+    likeCount: target.likeCount ?? 0, saveCount: target.saveCount ?? 0,
+  });
   if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
   return res;
 }
