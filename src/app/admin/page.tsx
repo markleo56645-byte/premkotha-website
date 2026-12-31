@@ -36,7 +36,7 @@ export default function AdminPage() {
     const res = await fetch("/api/admin/series", { headers: headers() });
     if (!res.ok) {
       if (res.status === 401) { setAuthed(false); sessionStorage.removeItem("premkotha-admin"); }
-      else { setMsg("Load হলো না — আবার চেষ্টা করুন"); setMsgErr(true); }
+      else { setMsg("Could not load — please try again"); setMsgErr(true); }
       return;
     }
     const data = await res.json();
@@ -57,7 +57,7 @@ export default function AdminPage() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password }),
     });
-    if (!res.ok) { setError("ভুল password / Wrong password"); return; }
+    if (!res.ok) { setError("Wrong password"); return; }
     sessionStorage.setItem("premkotha-admin", password);
     setAuthed(true);
     setError("");
@@ -76,7 +76,7 @@ export default function AdminPage() {
 
   async function saveSettings() {
     if (await patch({ action: "updateSettings", settings })) {
-      setMsg("Settings সেভ হয়েছে — দাম ও নম্বর এখন ওয়েবসাইটে চালু।");
+      setMsg("Settings saved — prices and numbers are now live on the website.");
     }
   }
 
@@ -92,19 +92,19 @@ export default function AdminPage() {
       URL.revokeObjectURL(url);
       const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
       patch({ seriesId, posterUrl: dataUrl }).then((ok) =>
-        ok && setMsg("Poster বসেছে।"));
+        ok && setMsg("Poster set."));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); setMsg("ছবি পড়া গেল না"); setMsgErr(true); };
+    img.onerror = () => { URL.revokeObjectURL(url); setMsg("Could not read the image"); setMsgErr(true); };
     img.src = url;
   }
 
   async function addSeries() {
-    if (!form.titleBn.trim()) { setMsg("সিরিজের বাংলা নাম দিন"); setMsgErr(true); return; }
+    if (!form.titleBn.trim()) { setMsg("Enter the Bangla series title"); setMsgErr(true); return; }
     const res = await fetch("/api/admin/series", {
       method: "POST", headers: headers(), body: JSON.stringify(form),
     });
     const data = await res.json();
-    setMsg(res.ok ? `সিরিজ যোগ হয়েছে: ${data.series.titleBn}` : `Error: ${data.error}`);
+    setMsg(res.ok ? `Series added: ${data.series.titleBn}` : `Error: ${data.error}`);
     setMsgErr(!res.ok);
     if (res.ok) load();
   }
@@ -115,7 +115,7 @@ export default function AdminPage() {
       body: JSON.stringify({ action: "addEpisode", ...epForm }),
     });
     const data = await res.json();
-    setMsg(res.ok ? "পর্ব যোগ হয়েছে" : `Error: ${data.error}`);
+    setMsg(res.ok ? "Episode added" : `Error: ${data.error}`);
     setMsgErr(!res.ok);
     if (res.ok) load();
   }
@@ -125,14 +125,14 @@ export default function AdminPage() {
       <div className="admin-wrap" style={{ maxWidth: 460 }}>
         <Logo size={40} />
         <h1 style={{ marginTop: 18 }}>Admin Panel</h1>
-        <p className="admin-sub">শুধু Mark-এর জন্য। Password দিন।<br />For Mark only. Enter the admin password.</p>
+        <p className="admin-sub">For Mark only. Enter the admin password.</p>
         <div className="admin-card">
           <label className="fl">Password</label>
           <input className="field" type="password" value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && login()} />
           {error && <p style={{ color: "var(--pink2)", marginTop: 10, fontSize: 14 }}>{error}</p>}
-          <button className="primary-btn" style={{ marginTop: 16 }} onClick={login}>ঢুকুন / Login</button>
+          <button className="primary-btn" style={{ marginTop: 16 }} onClick={login}>Login</button>
         </div>
       </div>
     );
@@ -148,34 +148,34 @@ export default function AdminPage() {
     <div className="admin-wrap">
       <Logo size={36} />
       <h1 style={{ marginTop: 14 }}>Prem<span className="kotha">Kotha</span> Admin</h1>
-      <p className="admin-sub">সিরিজ/পর্ব যোগ করুন, ফ্রি পর্ব ঠিক করুন, publish করুন, bKash/Nagad payment অনুমোদন করুন।
-        <br />Database: <b>{dbMode === "postgres" ? "PostgreSQL (স্থায়ী)" : "JSON (শুধু local পরীক্ষা)"}</b>
-        {" "}· Account: {stats.accounts} · অতিথি: {stats.guests} · Pending payment: {stats.pendingPayments}</p>
+      <p className="admin-sub">Add series/episodes, set free episodes, publish, and approve bKash/Nagad payments.
+        <br />Database: <b>{dbMode === "postgres" ? "PostgreSQL (permanent)" : "JSON (local testing only)"}</b>
+        {" "}· Account: {stats.accounts} · Guests: {stats.guests} · Pending payment: {stats.pendingPayments}</p>
       {msg && <p role="status" style={{ color: msgErr ? "var(--pink2)" : "#4ade80", marginBottom: 16, fontWeight: 600 }}>{msg}</p>}
       <button className="small-btn" style={{ marginBottom: 16 }} onClick={() => {
         sessionStorage.removeItem("premkotha-admin"); setAuthed(false); setPassword("");
       }}>Logout</button>
 
       <div className="admin-card">
-        <h2>দাম ও payment নম্বর / Prices &amp; payment numbers</h2>
+        <h2>Prices &amp; payment numbers</h2>
         <div className="form-grid">
-          <div><label className="fl">VIP দাম (৳/মাস)</label>
+          <div><label className="fl">VIP price (৳/month)</label>
             <input className="field" type="number" min={0} value={settings.vipPriceBdt}
               onChange={(e) => setSettings({ ...settings, vipPriceBdt: Number(e.target.value) })} /></div>
-          <div><label className="fl">নোটিফিকেশন চালু করলে coin (একবার)</label>
+          <div><label className="fl">Notification coin (one-time)</label>
             <input className="field" type="number" min={0} value={settings.notificationCoinReward ?? 20}
               onChange={(e) => setSettings({ ...settings, notificationCoinReward: Number(e.target.value) })} /></div>
-          <div><label className="fl">বিজ্ঞাপনে coin (প্রতিবার)</label>
+          <div><label className="fl">Ad coin (each time)</label>
             <input className="field" type="number" min={0} value={settings.adCoinReward}
               onChange={(e) => setSettings({ ...settings, adCoinReward: Number(e.target.value) })} /></div>
-          <div><label className="fl">আপনার bKash নম্বর (দর্শক এই নম্বরে টাকা পাঠাবে)</label>
+          <div><label className="fl">Your bKash number (viewers send money here)</label>
             <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.bkashNumber}
               onChange={(e) => setSettings({ ...settings, bkashNumber: e.target.value })} /></div>
-          <div><label className="fl">আপনার Nagad নম্বর</label>
+          <div><label className="fl">Your Nagad number</label>
             <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.nagadNumber}
               onChange={(e) => setSettings({ ...settings, nagadNumber: e.target.value })} /></div>
         </div>
-        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Coin প্যাক</h3>
+        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Coin packs</h3>
         {settings.coinPacks.map((pack, i) => (
           <div key={pack.id} className="form-grid" style={{ marginBottom: 10 }}>
             <div><label className="fl">Coin</label>
@@ -184,13 +184,13 @@ export default function AdminPage() {
                 coinPacks[i] = { ...pack, coins: Number(e.target.value) };
                 setSettings({ ...settings, coinPacks });
               }} /></div>
-            <div><label className="fl">বোনাস coin</label>
+            <div><label className="fl">Bonus coins</label>
               <input className="field" type="number" value={pack.bonus} onChange={(e) => {
                 const coinPacks = [...settings.coinPacks];
                 coinPacks[i] = { ...pack, bonus: Number(e.target.value) };
                 setSettings({ ...settings, coinPacks });
               }} /></div>
-            <div><label className="fl">দাম (৳)</label>
+            <div><label className="fl">Price (৳)</label>
               <input className="field" type="number" value={pack.priceBdt} onChange={(e) => {
                 const coinPacks = [...settings.coinPacks];
                 coinPacks[i] = { ...pack, priceBdt: Number(e.target.value) };
@@ -198,10 +198,10 @@ export default function AdminPage() {
               }} /></div>
           </div>
         ))}
-        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Check-in coin (দিন ১–৭, প্রতিদিন বাড়ে)</h3>
+        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Check-in coins (Day 1–7 streak)</h3>
         <div className="form-grid">
           {settings.checkinRewards.map((r, i) => (
-            <div key={i}><label className="fl">দিন {i + 1}</label>
+            <div key={i}><label className="fl">Day {i + 1}</label>
               <input className="field" type="number" min={0} value={r} onChange={(e) => {
                 const checkinRewards = [...settings.checkinRewards];
                 checkinRewards[i] = Number(e.target.value);
@@ -210,16 +210,16 @@ export default function AdminPage() {
           ))}
         </div>
         <button className="primary-btn" style={{ marginTop: 8 }} onClick={saveSettings}>
-          Settings সেভ করুন
+          Save Settings
         </button>
       </div>
 
       <div className="admin-card">
-        <h2>সিরিজ তালিকা / Series ({series.length})</h2>
+        <h2>Series ({series.length})</h2>
         <div style={{ overflowX: "auto" }}>
           <table className="admin-table">
             <thead><tr>
-              <th>সিরিজ</th><th>ভাষা</th><th>পর্ব</th><th>ফ্রি পর্ব</th><th>Coin</th><th>Views (আসল)</th><th>অবস্থা</th><th></th>
+              <th>Series</th><th>Language</th><th>Episodes</th><th>Free</th><th>Coin</th><th>Views (real)</th><th>Status</th><th></th>
             </tr></thead>
             <tbody>
               {series.map((s) => (
@@ -228,7 +228,7 @@ export default function AdminPage() {
                     {s.posterUrl && <img className="admin-thumb" src={s.posterUrl} alt="" />}
                     <span><b>{s.titleBn}</b><br /><span style={{ color: "var(--muted2)", fontSize: 12 }}>{s.id}</span></span>
                   </div></td>
-                  <td>{s.lang === "bn" ? "বাংলা" : "हिन्दी"}</td>
+                  <td>{s.lang === "bn" ? "Bangla" : "Hindi"}</td>
                   <td>{s.episodes.length}</td>
                   <td>
                     <input className="field" style={{ width: 64, padding: "7px 9px" }} type="number"
@@ -245,7 +245,7 @@ export default function AdminPage() {
                   <td style={{ whiteSpace: "nowrap" }}>
                     <button className="small-btn" style={{ marginRight: 8 }}
                       onClick={() => setManageId(manageId === s.id ? "" : s.id)}>
-                      Poster/পর্ব
+                      Poster/Episodes
                     </button>
                     <button className="small-btn"
                       onClick={() => patch({ seriesId: s.id, published: !s.published })}>
@@ -261,9 +261,9 @@ export default function AdminPage() {
 
       {series.filter((s) => s.id === manageId).map((s) => (
         <div className="admin-card" key={s.id}>
-          <h2>{s.titleBn} — Poster ও পর্বের ভিডিও</h2>
+          <h2>{s.titleBn} — Poster &amp; episode videos</h2>
           <div className="form-grid">
-            <div className="full"><label className="fl">Poster URL (https://… অথবা /posters/…)</label>
+            <div className="full"><label className="fl">Poster URL (https://… or /posters/…)</label>
               <input className="field" placeholder="https://…"
                 value={posterDraft[s.id] ?? (s.posterUrl?.startsWith("data:") ? "" : s.posterUrl ?? "")}
                 onChange={(e) => setPosterDraft({ ...posterDraft, [s.id]: e.target.value })} /></div>
@@ -271,44 +271,44 @@ export default function AdminPage() {
           <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
             <button className="small-btn gold"
               onClick={() => patch({ seriesId: s.id, posterUrl: posterDraft[s.id] ?? "" })
-                .then((ok) => ok && setMsg("Poster URL বসেছে।"))}>
-              Poster URL সেভ
+                .then((ok) => ok && setMsg("Poster URL set."))}>
+              Save Poster URL
             </button>
             <label className="small-btn" style={{ cursor: "pointer" }}>
-              ছবি upload করুন
+              Upload Image
               <input type="file" accept="image/*" style={{ display: "none" }}
                 onChange={(e) => e.target.files?.[0] && uploadPoster(s.id, e.target.files[0])} />
             </label>
           </div>
           <h3 style={{ margin: "20px 0 6px", fontSize: 15 }}>
-            পর্বের ভিডিও URL ({s.episodes.length} পর্ব) — আসল ড্রামার HLS/MP4 link বসান
+            Episode video URLs ({s.episodes.length} episodes) — paste the real drama HLS/MP4 links
           </h3>
           <div style={{ maxHeight: 420, overflowY: "auto" }}>
             {s.episodes.map((ep) => {
               const key = `${s.id}:${ep.n}`;
               return (
                 <div className="ep-row" key={key}>
-                  <b>পর্ব {ep.n}</b>
-                  <input className="field" placeholder="https://…/episode.m3u8 বা .mp4"
+                  <b>Episode {ep.n}</b>
+                  <input className="field" placeholder="https://…/episode.m3u8 or .mp4"
                     value={epDraft[key] ?? ep.videoUrl}
                     onChange={(e) => setEpDraft({ ...epDraft, [key]: e.target.value })} />
                   <button className="small-btn gold"
                     onClick={() => patch({ action: "updateEpisode", seriesId: s.id, episode: ep.n, videoUrl: epDraft[key] ?? ep.videoUrl })
-                      .then((ok) => ok && setMsg(`পর্ব ${ep.n}-এর ভিডিও বসেছে।`))}>
-                    সেভ
+                      .then((ok) => ok && setMsg(`Episode ${ep.n} video set.`))}>
+                    Save
                   </button>
-                  <input className="field" placeholder="Subtitle (বাংলা)" aria-label={`পর্ব ${ep.n} বাংলা subtitle`}
+                  <input className="field" placeholder="Subtitle (Bangla)" aria-label={`Episode ${ep.n} Bangla subtitle`}
                     value={subDraft[key]?.bn ?? ep.subtitleBn}
                     onChange={(e) => setSubDraft({ ...subDraft, [key]: { bn: e.target.value, hi: subDraft[key]?.hi ?? ep.subtitleHi } })} />
-                  <input className="field" placeholder="Subtitle (हिन्दी)" aria-label={`পর্ব ${ep.n} Hindi subtitle`}
+                  <input className="field" placeholder="Subtitle (Hindi)" aria-label={`Episode ${ep.n} Hindi subtitle`}
                     value={subDraft[key]?.hi ?? ep.subtitleHi}
                     onChange={(e) => setSubDraft({ ...subDraft, [key]: { bn: subDraft[key]?.bn ?? ep.subtitleBn, hi: e.target.value } })} />
                   <button className="small-btn"
                     onClick={() => patch({ action: "updateEpisode", seriesId: s.id, episode: ep.n,
                       subtitleBn: subDraft[key]?.bn ?? ep.subtitleBn,
                       subtitleHi: subDraft[key]?.hi ?? ep.subtitleHi })
-                      .then((ok) => ok && setMsg(`পর্ব ${ep.n}-এর subtitle বসেছে।`))}>
-                    Subtitle সেভ
+                      .then((ok) => ok && setMsg(`Episode ${ep.n} subtitles set.`))}>
+                    Save Subtitles
                   </button>
                 </div>
               );
@@ -318,59 +318,59 @@ export default function AdminPage() {
       ))}
 
       <div className="admin-card">
-        <h2>নতুন সিরিজ যোগ করুন / Add series</h2>
+        <h2>Add Series</h2>
         <div className="form-grid">
-          <div><label className="fl">নাম (বাংলা) *</label><input className="field" {...f("titleBn")} /></div>
-          <div><label className="fl">नाम (हिन्दी)</label><input className="field" {...f("titleHi")} /></div>
-          <div className="full"><label className="fl">হুক লাইন (বাংলা)</label><input className="field" {...f("hookBn")} /></div>
-          <div className="full"><label className="fl">हुक लाइन (हिन्दी)</label><input className="field" {...f("hookHi")} /></div>
-          <div><label className="fl">ধরন (বাংলা)</label><input className="field" {...f("genreBn")} /></div>
-          <div><label className="fl">प्रकार (हिन्दी)</label><input className="field" {...f("genreHi")} /></div>
-          <div><label className="fl">ভাষা / Language</label>
+          <div><label className="fl">Title (Bangla) *</label><input className="field" {...f("titleBn")} /></div>
+          <div><label className="fl">Title (Hindi)</label><input className="field" {...f("titleHi")} /></div>
+          <div className="full"><label className="fl">Hook line (Bangla)</label><input className="field" {...f("hookBn")} /></div>
+          <div className="full"><label className="fl">Hook line (Hindi)</label><input className="field" {...f("hookHi")} /></div>
+          <div><label className="fl">Genre (Bangla)</label><input className="field" {...f("genreBn")} /></div>
+          <div><label className="fl">Genre (Hindi)</label><input className="field" {...f("genreHi")} /></div>
+          <div><label className="fl">Language</label>
             <select className="field" {...f("lang")}>
-              <option value="bn">বাংলা</option><option value="hi">हिन्दी</option>
+              <option value="bn">Bangla</option><option value="hi">Hindi</option>
             </select></div>
-          <div><label className="fl">মোট পর্ব / Episodes</label><input className="field" type="number" {...f("episodeCount")} /></div>
-          <div><label className="fl">ফ্রি পর্ব / Free episodes</label><input className="field" type="number" {...f("freeEpisodes")} /></div>
-          <div><label className="fl">প্রতি পর্ব coin</label><input className="field" type="number" {...f("coinCost")} /></div>
-          <div className="full"><label className="fl">ভিডিও URL (HLS .m3u8 / MP4 — storage/CDN থেকে)</label>
+          <div><label className="fl">Total Episodes</label><input className="field" type="number" {...f("episodeCount")} /></div>
+          <div><label className="fl">Free Episodes</label><input className="field" type="number" {...f("freeEpisodes")} /></div>
+          <div><label className="fl">Coins per episode</label><input className="field" type="number" {...f("coinCost")} /></div>
+          <div className="full"><label className="fl">Video URL (HLS .m3u8 / MP4 — from storage/CDN)</label>
             <input className="field" placeholder="https://…" {...f("videoUrl")} /></div>
-          <div className="full"><label className="fl">Poster URL (ঐচ্ছিক)</label>
+          <div className="full"><label className="fl">Poster URL (optional)</label>
             <input className="field" placeholder="https://…" {...f("posterUrl")} /></div>
         </div>
-        <button className="primary-btn" style={{ marginTop: 18 }} onClick={addSeries}>সিরিজ যোগ করুন</button>
+        <button className="primary-btn" style={{ marginTop: 18 }} onClick={addSeries}>Add Series</button>
       </div>
 
       <div className="admin-card">
-        <h2>পর্ব যোগ করুন / Add episode</h2>
+        <h2>Add Episode</h2>
         <div className="form-grid">
-          <div><label className="fl">সিরিজ</label>
+          <div><label className="fl">Series</label>
             <select className="field" value={epForm.seriesId}
               onChange={(e) => setEpForm({ ...epForm, seriesId: e.target.value })}>
-              <option value="">— বেছে নিন —</option>
+              <option value="">— Select —</option>
               {series.map((s) => <option key={s.id} value={s.id}>{s.titleBn}</option>)}
             </select></div>
-          <div><label className="fl">ভিডিও URL (HLS/MP4) *</label>
+          <div><label className="fl">Video URL (HLS/MP4) *</label>
             <input className="field" placeholder="https://…" value={epForm.videoUrl}
               onChange={(e) => setEpForm({ ...epForm, videoUrl: e.target.value })} /></div>
-          <div><label className="fl">Subtitle (বাংলা)</label>
+          <div><label className="fl">Subtitle (Bangla)</label>
             <input className="field" value={epForm.subtitleBn}
               onChange={(e) => setEpForm({ ...epForm, subtitleBn: e.target.value })} /></div>
-          <div><label className="fl">Subtitle (हिन्दी)</label>
+          <div><label className="fl">Subtitle (Hindi)</label>
             <input className="field" value={epForm.subtitleHi}
               onChange={(e) => setEpForm({ ...epForm, subtitleHi: e.target.value })} /></div>
         </div>
-        <button className="primary-btn" style={{ marginTop: 18 }} onClick={addEpisode}>পর্ব যোগ করুন</button>
+        <button className="primary-btn" style={{ marginTop: 18 }} onClick={addEpisode}>Add Episode</button>
       </div>
 
       <div className="admin-card">
         <h2>bKash / Nagad payment ({payments.filter((p) => p.status === "pending").length} pending)</h2>
         {payments.length === 0 ? (
-          <p style={{ color: "var(--muted)" }}>এখনো কোনো payment request আসেনি।</p>
+          <p style={{ color: "var(--muted)" }}>No payment requests yet.</p>
         ) : (
           <div style={{ overflowX: "auto" }}>
             <table className="admin-table">
-              <thead><tr><th>প্যাক</th><th>মাধ্যম</th><th>নম্বর</th><th>TrxID</th><th>অবস্থা</th><th></th></tr></thead>
+              <thead><tr><th>Pack</th><th>Method</th><th>Number</th><th>TrxID</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {[...payments].reverse().map((p) => (
                   <tr key={p.id}>
