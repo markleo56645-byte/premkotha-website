@@ -723,6 +723,18 @@ function HomeFeed(props: {
     props.setUiHidden(!uiHidden);
   }
 
+  // Settle exactly on one slide: no overshoot past the next video.
+  const settleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function onFeedScroll() {
+    const el = feedRef.current; if (!el) return;
+    if (settleRef.current) clearTimeout(settleRef.current);
+    settleRef.current = setTimeout(() => {
+      const h = el.clientHeight; if (!h) return;
+      const target = Math.round(el.scrollTop / h) * h;
+      if (Math.abs(el.scrollTop - target) > 2) el.scrollTo({ top: target, behavior: "smooth" });
+    }, 120);
+  }
+
   // Only the visible slide loads/plays video (saves data + battery,
   // like real drama apps); the rest show their poster.
   useEffect(() => {
@@ -757,7 +769,7 @@ function HomeFeed(props: {
         </span>
       </div>
 
-      <div className="feed" ref={feedRef}>
+      <div className="feed" ref={feedRef} onScroll={onFeedScroll}>
         {series.map((s, idx) => {
           const ep = user?.progress[s.id] ?? 1;
           const epData = s.episodes[ep - 1] ?? s.episodes[0];
@@ -1761,7 +1773,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 14.0.0 · {L.madeBy}</small>
+          <small>{L.version} 15.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
