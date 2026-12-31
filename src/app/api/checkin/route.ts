@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const st = actor.state;
   const { action } = (await req.json().catch(() => ({}))) as { action?: string };
   const today = todayDhaka();
-  const rewards = db.settings.checkinRewards?.length ? db.settings.checkinRewards : [5,10,15,20,25,30,50];
+  const rewards = db.settings.checkinRewards?.length ? db.settings.checkinRewards : [20,40,60,80,100,150,250];
 
   if (action === "checkin") {
     if (st.lastCheckin === today) {
@@ -21,6 +21,7 @@ export async function POST(req: Request) {
     const dayIndex = st.checkinDay % rewards.length;
     const reward = rewards[dayIndex];
     st.coins += reward;
+    st.earnedCoins = (st.earnedCoins ?? 0) + reward;
     st.checkinDay = dayIndex + 1;
     st.lastCheckin = today;
     await writeDb(db);
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
     }
     st.adCoinCount = (st.adCoinCount ?? 0) + 1;
     st.coins += reward;
+    st.earnedCoins = (st.earnedCoins ?? 0) + reward;
     await writeDb(db);
     const res = NextResponse.json({ ok: true, reward, user: publicUser(actor) });
     if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
@@ -54,6 +56,7 @@ export async function POST(req: Request) {
     const reward = Math.max(0, db.settings.notificationCoinReward ?? 20);
     st.notifCoinClaimed = true;
     st.coins += reward;
+    st.earnedCoins = (st.earnedCoins ?? 0) + reward;
     await writeDb(db);
     const res = NextResponse.json({ ok: true, reward, user: publicUser(actor) });
     if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
