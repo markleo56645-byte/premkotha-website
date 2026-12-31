@@ -797,6 +797,9 @@ function HomeFeed(props: {
                 </button>
               </div>
 
+              <button type="button" className="watch-now-pill ui-fade" onClick={() => props.onWatch(s)}>
+                {Icon.play(16)} {L.watchNow}
+              </button>
             </section>
           );
         })}
@@ -1758,7 +1761,7 @@ function Profile(props: {
         <LogoMark size={34} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 12.0.0 · {L.madeBy}</small>
+          <small>{L.version} 13.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
