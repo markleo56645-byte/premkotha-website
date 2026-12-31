@@ -344,7 +344,7 @@ export default function PremKothaApp() {
   return (
     <div className="stage">
       <aside className="side">
-        <Logo size={44} />
+        <Logo size={34} />
         <h1>Prem<span className="kotha">Kotha</span></h1>
         <p>{L.tagline}. Bangla and Hindi short dramas — 1–2 minutes per episode, first episodes free.</p>
         <div className="feat"><span className="dot" /> First episodes free, then ads / coins / VIP</div>
@@ -354,7 +354,7 @@ export default function PremKothaApp() {
 
       <div className="phone">
         {showSplash && <div className="splash splash-v10" aria-hidden>
-          <LogoMark size={92} />
+          <LogoMark size={62} />
           <div className="name">Prem<span className="kotha">Kotha</span></div>
         </div>}
 
@@ -518,7 +518,7 @@ function TopBar(props: {
   const { L } = props;
   return (
     <header className="topbar">
-      <span className="topbar-brand"><LogoMark size={30} /><span>Prem<span className="kotha">Kotha</span></span></span>
+      <span className="topbar-brand"><LogoMark size={23} /><span>Prem<span className="kotha">Kotha</span></span></span>
       <span className="topbar-actions">
         <button className="topbar-btn" onClick={props.onSearch} aria-label={L.search}>{Icon.search}</button>
         <button className="topbar-btn" onClick={props.onNotifications} aria-label={L.notifications}>
@@ -678,7 +678,7 @@ function InstallBanner({ lang, showToast }: { lang: Lang; showToast: (m: string)
   function dismiss() { localStorage.setItem("pk-install-dismissed", "1"); setShow(false); }
   return (
     <div className="install-banner" role="dialog" aria-label="Install PremKotha">
-      <LogoMark size={36} />
+      <LogoMark size={27} />
       <div className="ib-text">
         <div className="ib-title">{strings().installTitle}</div>
         <div className="ib-sub">{strings().installSub}</div>
@@ -1758,10 +1758,10 @@ function Profile(props: {
       </div>
 
       <div className="version-banner">
-        <LogoMark size={34} />
+        <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 13.0.0 · {L.madeBy}</small>
+          <small>{L.version} 14.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
