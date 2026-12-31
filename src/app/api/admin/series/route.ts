@@ -116,6 +116,9 @@ export async function PATCH(req: Request) {
     if (s.notificationCoinReward !== undefined) {
       db.settings.notificationCoinReward = Math.max(0, Number(s.notificationCoinReward) || 0);
     }
+    if (s.appVersionCode !== undefined) db.settings.appVersionCode = Math.max(0, Math.floor(Number(s.appVersionCode) || 0));
+    if (s.appVersionName !== undefined) db.settings.appVersionName = String(s.appVersionName).trim().slice(0, 20);
+    if (s.appDownloadUrl !== undefined) db.settings.appDownloadUrl = String(s.appDownloadUrl).trim().slice(0, 500);
     if (Array.isArray(s.checkinRewards)) {
       db.settings.checkinRewards = s.checkinRewards.slice(0, 7).map((n: unknown) => Math.max(0, Number(n) || 0));
     }
