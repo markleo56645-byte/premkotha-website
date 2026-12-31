@@ -5,8 +5,11 @@ import dynamic from "next/dynamic";
 // Code-split heavy pieces: player + rewarded-ad load on demand.
 const VideoPlayer = dynamic(() => import("./VideoPlayer"), { ssr: false });
 import { strings, num, fmtViews } from "@/lib/i18n";
-import { AD_UNLOCK_SECONDS, defaultSettings } from "@/lib/types";
-import type { Lang, Series, Settings } from "@/lib/types";
+import {
+  AD_UNLOCK_SECONDS, CONTENT_LANGUAGES, contentLanguageLabel,
+  defaultSettings, isContentLang,
+} from "@/lib/types";
+import type { ContentLang, Lang, Series, Settings } from "@/lib/types";
 const RewardedAd = dynamic(() => import("./RewardedAd"), { ssr: false });
 
 /** Viewer state as sent by the API (account or guest). */
@@ -27,7 +30,14 @@ type UserState = ViewerState;
 type Tab = "discover" | "foryou" | "rewards" | "myshows" | "profile";
 type DiscoverSub = "popular" | "rank" | "new" | "bangla" | "hindi";
 type RankPeriod = "daily" | "weekly" | "monthly" | "categories";
-type ContentPref = "all" | Lang;
+type ContentPref = "all" | ContentLang;
+/** Profile selector options, in real-drama-app order (v16). */
+const CONTENT_OPTIONS: { code: ContentPref; label: string }[] = [
+  { code: "all", label: "All" },
+  ...CONTENT_LANGUAGES,
+];
+const contentPrefLabel = (pref: ContentPref) =>
+  pref === "all" ? "All" : contentLanguageLabel(pref);
 type ApiSeries = Series & {
   viewCount: number; viewsToday: number; viewsWeek: number; viewsMonth: number;
   likeCount: number; saveCount: number;
@@ -52,8 +62,12 @@ const byViews = (list: ApiSeries[], p?: RankPeriod) =>
     (p ? periodViews(b, p) - periodViews(a, p) : 0) || b.viewCount - a.viewCount);
 
 // Catalogue text stays in the series' own language; UI chrome is English.
-const title = (s: Series, _lang?: Lang) => (s.lang === "bn" ? s.titleBn : s.titleHi);
-const hook = (s: Series, _lang?: Lang) => (s.lang === "bn" ? s.hookBn : s.hookHi);
+// Hindi series show their Hindi fields; every other language shows the
+// main (titleBn/hookBn) fields admin entered for it.
+const title = (s: Series, _lang?: Lang) =>
+  s.lang === "hi" ? s.titleHi || s.titleBn : s.titleBn || s.titleHi;
+const hook = (s: Series, _lang?: Lang) =>
+  s.lang === "hi" ? s.hookHi || s.hookBn : s.hookBn || s.hookHi;
 /** Genre label in English for the UI (catalogue genre stays bn/hi). */
 const GENRE_EN: Record<string, string> = {
   "প্রেম": "Romance", "प्रेम": "Romance",
@@ -127,16 +141,17 @@ export default function PremKothaApp() {
     return () => window.clearTimeout(t);
   }, []);
   // Remember content-language choice across visits (UI stays English).
+  // Default is All; a saved code from an older version still works.
   useEffect(() => {
     const saved = localStorage.getItem("pk-content");
-    if (saved === "hi" || saved === "bn" || saved === "all") {
+    if (saved === "all" || isContentLang(saved)) {
       setContentPref(saved);
-      if (saved !== "all") setLang(saved);
+      if (saved === "bn" || saved === "hi") setLang(saved);
     }
   }, []);
   const changeContent = useCallback((pref: ContentPref) => {
     setContentPref(pref);
-    if (pref !== "all") setLang(pref);
+    if (pref === "bn" || pref === "hi") setLang(pref);
     localStorage.setItem("pk-content", pref);
   }, []);
   const changeLang = useCallback((l: Lang) => changeContent(l), [changeContent]);
@@ -188,7 +203,7 @@ export default function PremKothaApp() {
     const mt = q.get("mtab");
     if (mt === "watching" || mt === "saved" || mt === "completed") setMyShowsTab(mt);
     const content = q.get("content");
-    if (content === "bn" || content === "hi" || content === "all") changeContent(content);
+    if (content === "all" || isContentLang(content)) changeContent(content);
     if (q.get("search") === "1") setSearchOpen(true);
     if (q.get("login") === "1") setAuthOpen(true);
     if (q.get("notif") === "1") setNotifOpen(true);
@@ -346,9 +361,9 @@ export default function PremKothaApp() {
       <aside className="side">
         <Logo size={34} />
         <h1>Prem<span className="kotha">Kotha</span></h1>
-        <p>{L.tagline}. Bangla and Hindi short dramas — 1–2 minutes per episode, first episodes free.</p>
+        <p>{L.tagline}. Short dramas — 1–2 minutes per episode, first episodes free.</p>
         <div className="feat"><span className="dot" /> First episodes free, then ads / coins / VIP</div>
-        <div className="feat"><span className="dot" /> Bangla + Hindi dramas</div>
+        <div className="feat"><span className="dot" /> Language options: Bangla, Hindi, Chinese, Korean &amp; more</div>
         <div className="feat"><span className="dot" /> {L.madeBy}</div>
       </aside>
 
@@ -389,6 +404,8 @@ export default function PremKothaApp() {
             onComment={setCommentSeries}
             showToast={showToast}
             uiHidden={feedUiHidden} setUiHidden={setFeedUiHidden}
+            contentPref={contentPref} catalogueEmpty={catalogue.length === 0}
+            onShowAll={() => changeContent("all")}
           />
         ) : (
           <>
@@ -399,7 +416,8 @@ export default function PremKothaApp() {
               onCoins={() => setTab("rewards")} />
             <div className="screen">
               {tab === "discover" && (
-                <Discover series={allSeries} lang={lang} L={L}
+                <Discover series={catalogue} lang={lang} L={L}
+                  contentPref={contentPref} onShowAll={() => changeContent("all")}
                   sub={discoverSub} setSub={setDiscoverSub}
                   period={rankPeriod} setPeriod={setRankPeriod}
                   progress={user?.progress ?? {}}
@@ -415,7 +433,9 @@ export default function PremKothaApp() {
               )}
               {tab === "myshows" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
               {tab === "myshows" && user && (
-                <MyShows series={allSeries} lang={lang} L={L} user={user}
+                <MyShows series={allSeries} recommendedSeries={catalogue}
+                  contentPref={contentPref} onShowAll={() => changeContent("all")}
+                  lang={lang} L={L} user={user}
                   tab={myShowsTab} setTab={setMyShowsTab}
                   onOpenSheet={setSheetSeries}
                   onWatch={(s, ep) => openEpisode(s, ep)}
@@ -495,7 +515,8 @@ export default function PremKothaApp() {
           </div>
         )}
         {searchOpen && (
-          <SearchOverlay series={allSeries} lang={lang} L={L}
+          <SearchOverlay series={catalogue} lang={lang} L={L}
+            contentPref={contentPref} onShowAll={() => changeContent("all")}
             onClose={() => setSearchOpen(false)}
             onOpenSheet={(s) => { setSearchOpen(false); setSheetSeries(s); }} />
         )}
@@ -562,9 +583,30 @@ function NotificationSheet(props: {
   );
 }
 
+/* ================= Language empty state (v16) =================
+ * Honest empty state when the picked content language has no dramas
+ * yet (e.g. Chinese/Korean before admin adds any). */
+function LanguageEmpty(props: {
+  pref: ContentPref; L: ReturnType<typeof strings>; onShowAll: () => void;
+}) {
+  const { L } = props;
+  return (
+    <div className="empty-state lang-empty">
+      <b>No {contentPrefLabel(props.pref)} dramas yet</b>
+      <p>{L.noLanguageDramasSub}</p>
+      <div style={{ marginTop: 12 }}>
+        <button className="primary-btn btn-inline" onClick={props.onShowAll}>
+          {L.showAllLanguages}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* ================= Search overlay ================= */
 function SearchOverlay(props: {
   series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>;
+  contentPref: ContentPref; onShowAll: () => void;
   onClose: () => void; onOpenSheet: (s: ApiSeries) => void;
 }) {
   const { series, lang, L } = props;
@@ -581,10 +623,14 @@ function SearchOverlay(props: {
   const results = byViews(chipFiltered.filter((s) => !q ||
     [s.titleBn, s.titleHi, s.genreBn, s.genreHi, genre(s), s.hookBn, s.hookHi]
       .some((x) => x.toLowerCase().includes(q))));
+  // Bangla/Hindi quick chips only make sense when browsing All
+  // languages; with a language picked, search stays inside it.
   const chips: { id: typeof chip; label: string }[] = [
     { id: "all", label: L.all },
-    { id: "bangla", label: L.bangla },
-    { id: "hindi", label: L.hindi },
+    ...(props.contentPref === "all"
+      ? [{ id: "bangla" as const, label: L.bangla },
+         { id: "hindi" as const, label: L.hindi }]
+      : []),
     { id: "drama", label: L.drama },
     { id: "mystery", label: L.mystery },
   ];
@@ -607,7 +653,9 @@ function SearchOverlay(props: {
           ))}
         </div>
         {results.length === 0
-          ? <div className="empty-state">{L.emptySearch}</div>
+          ? (series.length === 0 && props.contentPref !== "all"
+              ? <LanguageEmpty pref={props.contentPref} L={L} onShowAll={props.onShowAll} />
+              : <div className="empty-state">{L.emptySearch}</div>)
           : (
             <div className="grid">
               {results.map((s) => (
@@ -702,6 +750,7 @@ function HomeFeed(props: {
   showToast: (m: string) => void;
   isLocked: (s: ApiSeries, ep: number) => boolean;
   uiHidden: boolean; setUiHidden: (h: boolean) => void;
+  contentPref: ContentPref; catalogueEmpty: boolean; onShowAll: () => void;
 }) {
   const { series, lang, L, user } = props;
   const feedRef = useRef<HTMLDivElement>(null);
@@ -750,7 +799,7 @@ function HomeFeed(props: {
     slides.forEach((s) => io.observe(s));
     return () => io.disconnect();
   }, [series]);
-  useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); props.setUiHidden(false); }, [props.feedMode, lang]);
+  useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
   useEffect(() => { props.setUiHidden(false); }, [active]);
 
   return (
@@ -816,14 +865,18 @@ function HomeFeed(props: {
           );
         })}
         {series.length === 0 && (
-          <div className="empty-state">
-            {props.feedMode === "following" ? L.emptyFollowing : L.emptyList}
-            {props.feedMode === "following" && (
-              <div style={{ marginTop: 14 }}>
-                <button className="primary-btn" onClick={() => props.setFeedMode("foryou")}>{L.forYou}</button>
-              </div>
-            )}
-          </div>
+          props.catalogueEmpty && props.contentPref !== "all" ? (
+            <LanguageEmpty pref={props.contentPref} L={L} onShowAll={props.onShowAll} />
+          ) : (
+            <div className="empty-state">
+              {props.feedMode === "following" ? L.emptyFollowing : L.emptyList}
+              {props.feedMode === "following" && (
+                <div style={{ marginTop: 14 }}>
+                  <button className="primary-btn" onClick={() => props.setFeedMode("foryou")}>{L.forYou}</button>
+                </div>
+              )}
+            </div>
+          )
         )}
       </div>
     </div>
@@ -928,6 +981,7 @@ function CategoryGrids(props: {
 function Discover(props: {
   series: ApiSeries[]; lang: Lang;
   L: ReturnType<typeof strings>;
+  contentPref: ContentPref; onShowAll: () => void;
   sub: DiscoverSub; setSub: (s: DiscoverSub) => void;
   period: RankPeriod; setPeriod: (p: RankPeriod) => void;
   progress: Record<string, number>;
@@ -939,7 +993,7 @@ function Discover(props: {
   const ranked = useMemo(
     () => byViews(series, period === "categories" ? undefined : period),
     [series, period]);
-  const langSeries = (l: Lang) => byViews(series.filter((s) => s.lang === l));
+  const langSeries = (l: ContentLang) => byViews(series.filter((s) => s.lang === l));
 
   const subtabs: { id: DiscoverSub; label: string }[] = [
     { id: "popular", label: L.popular },
@@ -965,7 +1019,9 @@ function Discover(props: {
         ))}
       </div>
 
-      {sub === "rank" ? (
+      {series.length === 0 && props.contentPref !== "all" ? (
+        <LanguageEmpty pref={props.contentPref} L={L} onShowAll={props.onShowAll} />
+      ) : sub === "rank" ? (
         <>
           <div className="chips rank-chips" role="tablist" aria-label={L.topRank}>
             {rankChips.map((c) => (
@@ -1016,7 +1072,9 @@ function Discover(props: {
               <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
             ))}
             {langSeries(sub === "bangla" ? "bn" : "hi").length === 0 &&
-              <div className="empty-state">{L.emptySearch}</div>}
+              (props.contentPref !== "all"
+                ? <LanguageEmpty pref={sub === "bangla" ? "bn" : "hi"} L={L} onShowAll={props.onShowAll} />
+                : <div className="empty-state">{L.emptySearch}</div>)}
           </div>
         </>
       ) : (
@@ -1559,7 +1617,9 @@ function Rewards(props: {
  * Continue watching / Saved / Finished. Finished is derived from
  * progress reaching the last episode — no extra tracking table. */
 function MyShows(props: {
-  series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>; user: UserState;
+  series: ApiSeries[]; recommendedSeries: ApiSeries[];
+  contentPref: ContentPref; onShowAll: () => void;
+  lang: Lang; L: ReturnType<typeof strings>; user: UserState;
   tab: "watching" | "saved" | "completed";
   setTab: (t: "watching" | "saved" | "completed") => void;
   onOpenSheet: (s: ApiSeries) => void;
@@ -1573,7 +1633,9 @@ function MyShows(props: {
   const continuing = withProgress.filter(({ s, ep }) => ep < s.episodes.length);
   const finished = withProgress.filter(({ s, ep }) => ep >= s.episodes.length);
   const saved = series.filter((s) => user.savedSeries.includes(s.id));
-  const recommended = byViews(series.filter((s) =>
+  // Recommended respects the content-language pick; the viewer's own
+  // watching/saved/completed lists above never hide their shows.
+  const recommended = byViews(props.recommendedSeries.filter((s) =>
     !user.savedSeries.includes(s.id) && !(s.id in user.progress))).slice(0, 6);
 
   const continueCard = ({ s, ep }: { s: ApiSeries; ep: number }, done: boolean) => (
@@ -1636,7 +1698,10 @@ function MyShows(props: {
         {recommended.map((s) => (
           <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
         ))}
-        {recommended.length === 0 && <div className="empty-state">{L.emptyList}</div>}
+        {recommended.length === 0 &&
+          (props.recommendedSeries.length === 0 && props.contentPref !== "all"
+            ? <LanguageEmpty pref={props.contentPref} L={L} onShowAll={props.onShowAll} />
+            : <div className="empty-state">{L.emptyList}</div>)}
       </div>
     </div>
   );
@@ -1655,6 +1720,13 @@ function Profile(props: {
   const { L, user } = props;
   const [autoBusy, setAutoBusy] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  // ?langlist=1 opens the language list (screenshots/testing).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("langlist") === "1") {
+      setLangOpen(true);
+    }
+  }, []);
 
   async function toggleAutoUnlock() {
     const next = !user.autoUnlock;
@@ -1719,17 +1791,29 @@ function Profile(props: {
             <i />
           </button>
         </div>
-        <div className="menu-item">
-          <span className="menu-text"><b>{L.contentLanguage}</b></span>
-          <span className="lang-toggle content-toggle">
-            <button className={props.contentPref === "all" ? "active" : ""}
-              onClick={() => props.setContent("all")}>{L.all}</button>
-            <button className={props.contentPref === "bn" ? "active" : ""}
-              onClick={() => props.setContent("bn")}>{L.bangla}</button>
-            <button className={props.contentPref === "hi" ? "active" : ""}
-              onClick={() => props.setContent("hi")}>{L.hindi}</button>
-          </span>
-        </div>
+        <button type="button" className="menu-item" aria-expanded={langOpen}
+          onClick={() => setLangOpen(!langOpen)}>
+          <span className="menu-text"><b>{L.contentLanguage}</b>
+            <small>{L.contentLanguageSub}</small></span>
+          <span className="menu-value">{contentPrefLabel(props.contentPref)}</span>
+          <span className="menu-arrow">{langOpen ? "⌄" : "›"}</span>
+        </button>
+        {langOpen && (
+          <div className="lang-list" role="radiogroup" aria-label={L.contentLanguage}>
+            {CONTENT_OPTIONS.map((opt) => {
+              const selected = props.contentPref === opt.code;
+              return (
+                <button key={opt.code} type="button" role="radio"
+                  aria-checked={selected}
+                  className={`lang-row${selected ? " selected" : ""}`}
+                  onClick={() => props.setContent(opt.code)}>
+                  <span>{opt.label}</span>
+                  {selected && <span className="lang-check">{Icon.check}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <button type="button" className="menu-item" aria-expanded={moreOpen}
           onClick={() => setMoreOpen(!moreOpen)}>
           <span className="menu-text"><b>{L.moreOptions}</b></span>
@@ -1773,7 +1857,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 15.0.0 · {L.madeBy}</small>
+          <small>{L.version} 16.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
