@@ -131,7 +131,10 @@ async function ensureSchema(): Promise<void> {
  * blobs (series data, account/guest state, settings), so no DDL migration
  * is needed. normalizeDb fills defaults on read; the filled values persist
  * on the next write. */
-const OLD_CHECKIN_DEFAULT = [5, 5, 10, 10, 15, 15, 30];
+const OLD_CHECKIN_DEFAULTS = [
+  [5, 5, 10, 10, 15, 15, 30], // pre-v9 default
+  [5, 10, 15, 20, 25, 30, 50], // v9 default -> v10 ladder 20..250
+];
 
 export function normalizeSettings(raw: Partial<Settings> | undefined): Settings {
   const d = defaultSettings();
@@ -140,11 +143,14 @@ export function normalizeSettings(raw: Partial<Settings> | undefined): Settings 
   if (!Array.isArray(s.checkinRewards) || !s.checkinRewards.length) {
     s.checkinRewards = d.checkinRewards;
   } else if (
-    s.checkinRewards.length === OLD_CHECKIN_DEFAULT.length &&
-    s.checkinRewards.every((n, i) => n === OLD_CHECKIN_DEFAULT[i])
+    OLD_CHECKIN_DEFAULTS.some(
+      (old) =>
+        s.checkinRewards.length === old.length &&
+        s.checkinRewards.every((n, i) => n === old[i])
+    )
   ) {
-    // Untouched pre-v9 default -> new escalating ladder. Admin-edited
-    // values (anything different) are kept exactly as Mark set them.
+    // Untouched old default -> v10 streak ladder (20/40/60/80/100/150/250).
+    // Admin-edited values (anything different) are kept exactly as set.
     s.checkinRewards = d.checkinRewards;
   }
   if (typeof s.notificationCoinReward !== "number" || s.notificationCoinReward < 0) {
@@ -159,6 +165,7 @@ export function normalizeSettings(raw: Partial<Settings> | undefined): Settings 
 function normalizeState(st: UserState): UserState {
   if (typeof st.autoUnlock !== "boolean") st.autoUnlock = false;
   if (typeof st.notifCoinClaimed !== "boolean") st.notifCoinClaimed = false;
+  if (typeof st.earnedCoins !== "number" || st.earnedCoins < 0) st.earnedCoins = 0;
   st.savedSeries = st.savedSeries ?? [];
   st.likedSeries = st.likedSeries ?? [];
   st.unlocked = st.unlocked ?? [];

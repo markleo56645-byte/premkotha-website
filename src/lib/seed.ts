@@ -40,6 +40,8 @@ function s(partial: Omit<Series, "episodes"> & { episodeCount: number; seedOffse
     ...rest,
     posterUrl: rest.posterUrl ?? `/posters/${rest.id}.jpg`,
     viewCount: rest.viewCount ?? 0,
+    likeCount: rest.likeCount ?? 0,
+    saveCount: rest.saveCount ?? 0,
     viewDays: rest.viewDays ?? {},
     episodes: makeEpisodes(episodeCount, seedOffset),
   };
@@ -146,7 +148,7 @@ export function seedDb(): Db {
 }
 
 /** Fresh viewer state for a new guest or a new account. */
-export function newUserState(name = "অতিথি দর্শক"): UserState {
+export function newUserState(name = "Guest Viewer"): UserState {
   return {
     name,
     coins: 60, // welcome coins so a new viewer can try unlocking
@@ -159,5 +161,6 @@ export function newUserState(name = "অতিথি দর্শক"): UserStat
     lastCheckin: null,
     autoUnlock: false,
     notifCoinClaimed: false,
+    earnedCoins: 0,
   };
 }

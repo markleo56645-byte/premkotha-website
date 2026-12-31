@@ -35,6 +35,9 @@ export interface Series {
   /** Real per-day view buckets, Dhaka date "YYYY-MM-DD" -> views (v9).
    *  Powers Daily/Weekly/Monthly Top Rank. Pruned to ~40 days. */
   viewDays?: Record<string, number>;
+  /** Real like/save counters, adjusted on toggle (v10). Start at 0. */
+  likeCount?: number;
+  saveCount?: number;
   /** When the series was added (admin). Absent on old seed rows. */
   createdAt?: string;
   episodes: Episode[];
@@ -69,6 +72,8 @@ export interface UserState {
   autoUnlock?: boolean;
   /** One-time notification-permission coin already granted (v9). */
   notifCoinClaimed?: boolean;
+  /** Total coins earned from rewards (check-in/ad/notification), v10. */
+  earnedCoins?: number;
 }
 
 export interface Account {
@@ -124,8 +129,8 @@ export function defaultSettings(): Settings {
     bkashNumber: "",
     nagadNumber: "",
     adCoinReward: 5,
-    // Escalating daily check-in: day 1..7 (admin-editable).
-    checkinRewards: [5, 10, 15, 20, 25, 30, 50],
+    // Daily streak ladder day 1..7 (v10, admin-editable).
+    checkinRewards: [20, 40, 60, 80, 100, 150, 250],
     notificationCoinReward: 20,
   };
 }
