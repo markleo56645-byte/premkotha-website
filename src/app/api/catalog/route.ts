@@ -24,6 +24,8 @@ export async function GET(req: Request) {
       ...pub,
       // Real counted views (v9) — never the legacy seed display strings.
       viewCount: x.viewCount ?? 0,
+      likeCount: x.likeCount ?? 0,
+      saveCount: x.saveCount ?? 0,
       viewsToday,
       viewsWeek,
       viewsMonth,
