@@ -1,13 +1,13 @@
 {
-  "name": "PremKotha (প্রেমকথা)",
+  "name": "PremKotha",
   "short_name": "PremKotha",
-  "description": "বাংলা ও হিন্দি ছোট ড্রামা — প্রতি পর্বে নতুন মোড়",
+  "description": "Bangla and Hindi short dramas — a new twist in every episode",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "lang": "bn",
+  "lang": "en",
   "background_color": "#05070d",
   "theme_color": "#05070d",
   "categories": [
