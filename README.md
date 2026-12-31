@@ -268,3 +268,5 @@ Mark-এর নির্দেশে (2026-12-30) ওয়েবসাইটক
 v12: no text overlay inside video area (For You + Player); icon options only, tap toggles icons.
 v13: Watch Now pill restored bottom-left in For You; no title/description text over video, icon rail right, tap toggles all options. Version/SW 13.0.0 / premkotha-v13.
 v14: normal real-app density — smaller logo/wordmark/top bar, small sub-tab chips, tighter poster grid/titles, small bottom-tab icons/labels, small rail icons and Watch Now; reference arrangement kept (splash black logo center, Discover logo left + search/bell/coin right, Popular/Top Rank/New sub-tabs, banner dots, Popular Shows 3-col grid, 5 bottom tabs, For You icons right + Watch Now, tap-toggle, no text in video except Watch Now). Version/SW 14.0.0 / premkotha-v14.
+
+v15: For You feed snap settle — each slide exactly feed height, mandatory snap-stop, no overscroll bounce, scroll-end correction to exact slide. Version/SW 15.0.0 / premkotha-v15.
