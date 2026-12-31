@@ -157,6 +157,9 @@ export function normalizeSettings(raw: Partial<Settings> | undefined): Settings 
     s.notificationCoinReward = d.notificationCoinReward;
   }
   if (typeof s.adCoinReward !== "number") s.adCoinReward = d.adCoinReward;
+  if (typeof s.appVersionCode !== "number" || s.appVersionCode < 0) s.appVersionCode = d.appVersionCode;
+  s.appVersionName = s.appVersionName || d.appVersionName;
+  s.appDownloadUrl = s.appDownloadUrl ?? "";
   s.bkashNumber = s.bkashNumber ?? "";
   s.nagadNumber = s.nagadNumber ?? "";
   return s;

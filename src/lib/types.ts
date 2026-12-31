@@ -139,6 +139,10 @@ export interface Settings {
   checkinRewards: number[];
   /** One-time coin for enabling notifications (v9). */
   notificationCoinReward: number;
+  /** Latest Android app version for in-app update notice (v17). */
+  appVersionCode: number;
+  appVersionName: string;
+  appDownloadUrl: string;
 }
 
 export function defaultSettings(): Settings {
@@ -151,6 +155,9 @@ export function defaultSettings(): Settings {
     // Daily streak ladder day 1..7 (v10, admin-editable).
     checkinRewards: [20, 40, 60, 80, 100, 150, 250],
     notificationCoinReward: 20,
+    appVersionCode: 7,
+    appVersionName: "7.0",
+    appDownloadUrl: "",
   };
 }
 
