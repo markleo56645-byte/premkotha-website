@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Logo } from "@/components/icons";
 import type { PaymentRequest, Series, Settings } from "@/lib/types";
-import { defaultSettings } from "@/lib/types";
+import { CONTENT_LANGUAGES, contentLanguageLabel, defaultSettings } from "@/lib/types";
 
 /** Admin panel — only for Mark. Password gate via ADMIN_PASSWORD env var. */
 export default function AdminPage() {
@@ -99,7 +99,7 @@ export default function AdminPage() {
   }
 
   async function addSeries() {
-    if (!form.titleBn.trim()) { setMsg("Enter the Bangla series title"); setMsgErr(true); return; }
+    if (!form.titleBn.trim()) { setMsg("Enter the series title"); setMsgErr(true); return; }
     const res = await fetch("/api/admin/series", {
       method: "POST", headers: headers(), body: JSON.stringify(form),
     });
@@ -228,7 +228,7 @@ export default function AdminPage() {
                     {s.posterUrl && <img className="admin-thumb" src={s.posterUrl} alt="" />}
                     <span><b>{s.titleBn}</b><br /><span style={{ color: "var(--muted2)", fontSize: 12 }}>{s.id}</span></span>
                   </div></td>
-                  <td>{s.lang === "bn" ? "Bangla" : "Hindi"}</td>
+                  <td>{contentLanguageLabel(s.lang)}</td>
                   <td>{s.episodes.length}</td>
                   <td>
                     <input className="field" style={{ width: 64, padding: "7px 9px" }} type="number"
@@ -320,15 +320,17 @@ export default function AdminPage() {
       <div className="admin-card">
         <h2>Add Series</h2>
         <div className="form-grid">
-          <div><label className="fl">Title (Bangla) *</label><input className="field" {...f("titleBn")} /></div>
+          <div><label className="fl">Title (Bangla / main) *</label><input className="field" {...f("titleBn")} /></div>
           <div><label className="fl">Title (Hindi)</label><input className="field" {...f("titleHi")} /></div>
-          <div className="full"><label className="fl">Hook line (Bangla)</label><input className="field" {...f("hookBn")} /></div>
+          <div className="full"><label className="fl">Hook line (Bangla / main)</label><input className="field" {...f("hookBn")} /></div>
           <div className="full"><label className="fl">Hook line (Hindi)</label><input className="field" {...f("hookHi")} /></div>
-          <div><label className="fl">Genre (Bangla)</label><input className="field" {...f("genreBn")} /></div>
+          <div><label className="fl">Genre (Bangla / main)</label><input className="field" {...f("genreBn")} /></div>
           <div><label className="fl">Genre (Hindi)</label><input className="field" {...f("genreHi")} /></div>
           <div><label className="fl">Language</label>
             <select className="field" {...f("lang")}>
-              <option value="bn">Bangla</option><option value="hi">Hindi</option>
+              {CONTENT_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>{l.label}</option>
+              ))}
             </select></div>
           <div><label className="fl">Total Episodes</label><input className="field" type="number" {...f("episodeCount")} /></div>
           <div><label className="fl">Free Episodes</label><input className="field" type="number" {...f("freeEpisodes")} /></div>
