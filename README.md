@@ -1,6 +1,63 @@
-# PremKotha (প্রেমকথা) — Website v9 (৫-ট্যাব সাজানো)
+# PremKotha — Website v10 (English UI, reference arrangement)
 
-**v9-তে যা বদলালো / What changed in v9** (ShortFree-style arrangement,
+**What changed in v10** (arrangement/order follows Mark's reference
+video exactly; original PremKotha name/colors/logo — near-black,
+pink-red, gold VIP/coin; no reference-app branding/assets/posters;
+**ALL UI text is English**, series titles stay in their catalogue
+language, default content = All):
+
+- **Black splash** with the PremKotha logo centered, then a
+  **notification permission sheet** (bell, benefits list,
+  Allow / Maybe Later) shown once; Allow requests the real browser
+  permission and the one-time coin is granted only if granted.
+- **Discover** landing: top bar (logo left, search, bell, coin pill
+  right); sub-tabs **Popular / Top Rank / New / Bangla / Hindi**;
+  big **banner carousel** with dots, view count top-left, genre at
+  the bottom; **Popular Shows** 3-column poster grid with view
+  counts and genre under the title; category grids below.
+- **Top Rank:** Daily / Weekly / Monthly / Categories chips,
+  numbered posters **1–6**, then a **Best of Drama** row.
+  Categories shows the genre grids. **New Releases** grid;
+  Bangla/Hindi tabs show that language's banner + grid.
+- **For You** full-screen feed: Watch Now pill, title, description
+  with More/Less, right rail heart+count / Comment / List /
+  bookmark+count / Share. Like/save counts are real counters
+  (start at 0, adjusted on toggle). Comments open an honest
+  empty-state sheet (no comment backend yet).
+- **Rewards:** **Wallet | Rewards** tabs, big coin balance,
+  **Earned Coins** (real total of reward grants), daily streak
+  flame **Day 1–7 = 20/40/60/80/100/150/250** with Claim,
+  **Daily Rewards** (rewarded-ad / watch-episode / check-in tasks),
+  **One-Time Rewards** (notifications coin, share, community/follow
+  — community/follow are "Coming soon" until Mark gives real links).
+  Wallet tab keeps VIP, coin packs and bKash/Nagad payment.
+  Check-in ladder migrated in settings normalization: untouched old
+  defaults become 20..250; admin-edited values are kept.
+- **My Shows:** Currently Watching / Saved / Completed tabs +
+  **Recommended for You** grid.
+- **Profile:** "Hi there" + Login, My Wallet, Buy Coins,
+  Auto-unlock toggle, Content Language (All/Bangla/Hindi),
+  More Options (Notifications, Privacy), Social
+  (Community / Follow Us / Share), version banner (11.0.0).
+- **Notifications:** empty state. **Search:** back + rounded search
+  + All/Bangla/Hindi/Drama/Mystery chips + poster grid.
+- Bottom 5 tabs: **Discover / For You / Rewards / My Shows /
+  Profile**. Admin, Privacy and series pages are English too.
+- Backend unchanged: login/Google, payment, unlock, AdSense hooks,
+  Nagad, check-in logic. Service worker **v11**
+  (`premkotha-v11`), version **11.0.0** (package, `/api/health`,
+  SW register bumped together). Screenshots: `screenshots-v11/`.
+- **Tap-to-toggle video UI (v11):** in For You and the Player, one tap
+  on the video fades every option away (rail, title, Watch Now, top/bottom
+  bars, subtitles) leaving only the full-screen video; tap again and the
+  options return. No website name/logo over the video. Buttons stay
+  clickable, swipes do not toggle, double-tap play/pause in the Player.
+
+---
+
+## v9 (previous)
+
+**v9-তে যা বদলালো / What changed in v9** (reference-style arrangement,
 original PremKotha name/colors/logo — near-black, pink-red, gold VIP/coin):
 
 - **৫টা bottom tab:** খুঁজুন (Discover) | তোমার জন্য (For You feed) |
@@ -206,3 +263,6 @@ Mark-এর নির্দেশে (2026-12-30) ওয়েবসাইটক
   বড় tap target ও keyboard focus দেখা যায়।
 - Service worker v8 (`premkotha-v8`) — layout বদলালে VERSION ও SW_VERSION
   একসঙ্গে বাড়াতে হবে।
+
+
+v12: no text overlay inside video area (For You + Player); icon options only, tap toggles icons.
