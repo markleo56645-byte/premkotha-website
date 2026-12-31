@@ -94,6 +94,7 @@ export default function PremKothaApp() {
   const [commentSeries, setCommentSeries] = useState<ApiSeries | null>(null);
   const [rewardsTab, setRewardsTab] = useState<"wallet" | "rewards">("rewards");
   const [myShowsTab, setMyShowsTab] = useState<"watching" | "saved" | "completed">("watching");
+  const [feedUiHidden, setFeedUiHidden] = useState(false);
   const L = strings(lang);
 
   const showToast = useCallback((msg: string) => {
@@ -387,6 +388,7 @@ export default function PremKothaApp() {
             onToggleLike={(id) => toggle("toggleLike", id)}
             onComment={setCommentSeries}
             showToast={showToast}
+            uiHidden={feedUiHidden} setUiHidden={setFeedUiHidden}
           />
         ) : (
           <>
@@ -432,7 +434,7 @@ export default function PremKothaApp() {
           </>
         )}
 
-        <nav className="tabs tabs-5" aria-label="PremKotha">
+        <nav className={`tabs tabs-5${tab === "foryou" && feedUiHidden && !playing ? " tabs-ui-hidden" : ""}`} aria-label="PremKotha" aria-hidden={tab === "foryou" && feedUiHidden && !playing}>
           <button aria-current={tab === "discover" ? "page" : undefined} className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>{Icon.compass}{L.discover}</button>
           <button aria-current={tab === "foryou" ? "page" : undefined} className={tab === "foryou" ? "active" : ""} onClick={() => setTab("foryou")}>{Icon.playCircle}{L.forYou}</button>
           <button aria-current={tab === "rewards" ? "page" : undefined} className={tab === "rewards" ? "active" : ""} onClick={() => setTab("rewards")}>{Icon.gift}{L.rewards}</button>
@@ -471,7 +473,7 @@ export default function PremKothaApp() {
             showToast={showToast} />
         )}
 
-        {(tab === "discover" || tab === "foryou") && !playing && !sheetSeries && !unlockTarget && !authOpen && !searchOpen && !notifOpen && !notifSheet &&
+        {tab === "discover" && !playing && !sheetSeries && !unlockTarget && !authOpen && !searchOpen && !notifOpen && !notifSheet &&
           <InstallBanner lang={lang} showToast={showToast} />}
         {notifSheet && !showSplash && (
           <NotificationSheet L={L} reward={settings.notificationCoinReward ?? 20}
@@ -699,11 +701,27 @@ function HomeFeed(props: {
   onComment: (s: ApiSeries) => void;
   showToast: (m: string) => void;
   isLocked: (s: ApiSeries, ep: number) => boolean;
+  uiHidden: boolean; setUiHidden: (h: boolean) => void;
 }) {
   const { series, lang, L, user } = props;
   const feedRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const uiHidden = props.uiHidden;
+  // Tap on the video (not a button, not a swipe) toggles every overlay:
+  // first tap -> only the full-screen video, next tap -> options return.
+  function onSlidePointerDown(e: React.PointerEvent) {
+    tapRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+  }
+  function onSlidePointerUp(e: React.PointerEvent) {
+    const start = tapRef.current;
+    tapRef.current = null;
+    if (!start) return;
+    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (moved > 12 || Date.now() - start.t > 600) return;
+    props.setUiHidden(!uiHidden);
+  }
 
   // Only the visible slide loads/plays video (saves data + battery,
   // like real drama apps); the rest show their poster.
@@ -720,12 +738,13 @@ function HomeFeed(props: {
     slides.forEach((s) => io.observe(s));
     return () => io.disconnect();
   }, [series]);
-  useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); }, [props.feedMode, lang]);
+  useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); props.setUiHidden(false); }, [props.feedMode, lang]);
+  useEffect(() => { props.setUiHidden(false); }, [active]);
 
   return (
-    <div style={{ position: "relative", flex: 1, overflow: "hidden" }}>
-      <div className="feed-top feed-top-v10">
-        <span className="feed-brand"><LogoMark size={30} /><span>Prem<span className="kotha">Kotha</span></span></span>
+    <div className={`feed-wrap${uiHidden ? " ui-hidden" : ""}`} style={{ position: "relative", flex: 1, overflow: "hidden" }}>
+      <div className="feed-top feed-top-v10 ui-fade">
+        <span />
         <span className="feed-actions">
           <button className="gift-btn" onClick={props.onSearch} aria-label={L.search}>{Icon.search}</button>
           <button className="gift-btn" onClick={props.onNotifications} aria-label={L.notifications}>
@@ -734,7 +753,6 @@ function HomeFeed(props: {
           <button className="coin-pill coin-pill-feed" onClick={props.onRewards}
             aria-label={`${L.myCoins}: ${user?.coins ?? 0}`}>
             <span style={{ color: "var(--gold)", display: "grid" }}>{Icon.coin(16)}</span>
-            {user?.coins ?? 0}
           </button>
         </span>
       </div>
@@ -745,9 +763,8 @@ function HomeFeed(props: {
           const epData = s.episodes[ep - 1] ?? s.episodes[0];
           const liked = user?.likedSeries.includes(s.id);
           const saved = user?.savedSeries.includes(s.id);
-          const isExpanded = expanded === s.id;
           return (
-            <section className="slide" key={s.id} data-idx={idx}>
+            <section className="slide" key={s.id} data-idx={idx} onPointerDown={onSlidePointerDown} onPointerUp={onSlidePointerUp}>
               <div className="poster-fill" style={{ background: s.posterGradient }}>
                 {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
               </div>
@@ -756,16 +773,16 @@ function HomeFeed(props: {
               )}
               <div className="shade" />
 
-              <div className="rail rail-v10">
+              <div className="rail rail-v10 ui-fade">
                 <button className={liked ? "on" : ""} aria-pressed={!!liked} aria-label={L.like}
                   onClick={() => props.onToggleLike(s.id)}>
                   <span className="ic">{Icon.heart(!!liked)}</span>{fmtViews(s.likeCount)}
                 </button>
                 <button onClick={() => props.onComment(s)} aria-label={L.comment}>
-                  <span className="ic">{Icon.comment}</span>{L.comment}
+                  <span className="ic">{Icon.comment}</span>
                 </button>
                 <button onClick={() => props.onOpenSheet(s)} aria-label={L.list}>
-                  <span className="ic">{Icon.list}</span>{L.list}
+                  <span className="ic">{Icon.list}</span>
                 </button>
                 <button className={saved ? "on" : ""} aria-pressed={!!saved} aria-label={L.save}
                   onClick={() => props.onToggleSave(s.id)}>
@@ -776,25 +793,10 @@ function HomeFeed(props: {
                   if (navigator.share) navigator.share({ title: title(s, lang), url }).catch(() => {});
                   else { navigator.clipboard?.writeText(url).catch(() => {}); props.showToast(L.linkCopied); }
                 }}>
-                  <span className="ic">{Icon.share}</span>{L.share}
+                  <span className="ic">{Icon.share}</span>
                 </button>
               </div>
 
-              <div className="slide-info slide-info-v10">
-                <button className="watch-btn watch-pill" onClick={() => props.onWatch(s)}>
-                  {Icon.play(16)} {L.watchNow}
-                </button>
-                <h2>{title(s, lang)}</h2>
-                <div className="ep">{L.episode} {ep} / {s.episodes.length} · {genre(s, lang)}
-                  {props.isLocked(s, ep) ? ` · ${s.coinCost} coins` : ` · ${L.free}`}</div>
-                <div className={`hook ${isExpanded ? "expanded" : ""}`}>
-                  {hook(s, lang)}{" "}
-                  <button type="button" className="more-btn"
-                    onClick={() => setExpanded(isExpanded ? null : s.id)}>
-                    {isExpanded ? L.less : L.more}
-                  </button>
-                </div>
-              </div>
             </section>
           );
         })}
@@ -1159,6 +1161,33 @@ function Player(props: {
   const [muted, setMuted] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const [uiHidden, setUiHidden] = useState(false);
+  const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const lastTapRef = useRef(0);
+  const uiTimerRef = useRef<number | null>(null);
+  // Single tap toggles all options; double tap play/pause. Error stays visible.
+  function onPlayerPointerDown(e: React.PointerEvent) {
+    tapRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+  }
+  function onPlayerPointerUp(e: React.PointerEvent) {
+    const start = tapRef.current;
+    tapRef.current = null;
+    if (!start) return;
+    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (moved > 12 || Date.now() - start.t > 600) return;
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      lastTapRef.current = 0;
+      if (uiTimerRef.current) window.clearTimeout(uiTimerRef.current);
+      togglePlay();
+      return;
+    }
+    lastTapRef.current = now;
+    if (uiTimerRef.current) window.clearTimeout(uiTimerRef.current);
+    uiTimerRef.current = window.setTimeout(() => setUiHidden((h) => !h), 280);
+  }
+  useEffect(() => () => { if (uiTimerRef.current) window.clearTimeout(uiTimerRef.current); }, []);
 
   // Locked episodes never receive a video URL from the API; fetch via unlock API.
   const [src, setSrc] = useState(ep?.videoUrl ?? "");
@@ -1189,7 +1218,7 @@ function Player(props: {
   };
 
   return (
-    <div className="player">
+    <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerUp={onPlayerPointerUp}>
       <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
         {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
       </div>
@@ -1207,18 +1236,14 @@ function Player(props: {
           }} />
       )}
       <div className="shade" />
-      <div className="player-top">
+      <div className="player-top ui-fade">
         <button className="icon-btn" onClick={props.onClose} aria-label={L.back}>{Icon.back}</button>
-        <div>
-          <div className="t">{title(s, lang)}</div>
-          <div className="e">{L.episode} {num(episode, lang)} / {num(s.episodes.length, lang)}</div>
-        </div>
         <button className="icon-btn" style={{ marginLeft: "auto" }}
           aria-label={muted ? L.soundOn : L.soundOff}
           onClick={() => setMuted(!muted)}>{Icon.volume(muted)}</button>
       </div>
 
-      <div className="player-mid" onClick={togglePlay}>
+      <div className="player-mid">
         {videoError ? (
           <div className="video-error" role="alert">
             <p>{L.videoError}</p>
@@ -1226,17 +1251,12 @@ function Player(props: {
               {L.retry}
             </button>
           </div>
-        ) : !playingNow && <div className="play-big">{Icon.play(32)}</div>}
+        ) : !playingNow && !uiHidden && <div className="play-big ui-fade">{Icon.play(32)}</div>}
       </div>
 
-      <div className="subtitles">
-        <div className="bn">{lang === "bn" ? ep?.subtitleBn : ep?.subtitleHi}</div>
-        <div className="hi">{lang === "bn" ? ep?.subtitleHi : ep?.subtitleBn}</div>
-      </div>
 
-      <div className="player-bottom">
+      <div className="player-bottom ui-fade">
         <div className="seek-row">
-          <span>{fmt(cur)}</span>
           <input type="range" className="seek" min={0} max={1000}
             value={Math.round(progress * 1000)}
             aria-label={L.episode}
@@ -1245,14 +1265,13 @@ function Player(props: {
               if (!v || !Number.isFinite(v.duration) || !v.duration) return;
               v.currentTime = (Number(e.target.value) / 1000) * v.duration;
             }} />
-          <span>{fmt(dur)}</span>
         </div>
         <div className="player-actions">
-          <button className="pill-btn" disabled={episode <= 1}
-            onClick={() => props.onEpisode(episode - 1)}>‹ {L.prevEpisode}</button>
-          <button className="pill-btn" onClick={props.onOpenSheet}>{Icon.list} {L.episodes}</button>
-          <button className="pill-btn" disabled={episode >= s.episodes.length}
-            onClick={() => props.onEpisode(episode + 1)}>{L.nextEpisode} ›</button>
+          <button className="pill-btn icon-only" disabled={episode <= 1} aria-label={L.prevEpisode}
+            onClick={() => props.onEpisode(episode - 1)}>‹</button>
+          <button className="pill-btn icon-only" onClick={props.onOpenSheet} aria-label={L.episodes}>{Icon.list}</button>
+          <button className="pill-btn icon-only" disabled={episode >= s.episodes.length} aria-label={L.nextEpisode}
+            onClick={() => props.onEpisode(episode + 1)}>›</button>
         </div>
       </div>
     </div>
@@ -1739,7 +1758,7 @@ function Profile(props: {
         <LogoMark size={34} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 10.0.0 · {L.madeBy}</small>
+          <small>{L.version} 12.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
