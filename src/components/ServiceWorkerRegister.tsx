@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 
 /** Bump together with VERSION in public/sw.js on every layout-affecting deploy. */
-const SW_VERSION = "8";
+const SW_VERSION = "9";
 
 /**
  * Registers the PWA service worker (production only) and makes updates
