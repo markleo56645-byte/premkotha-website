@@ -162,6 +162,9 @@ export default function AdminPage() {
           <div><label className="fl">VIP দাম (৳/মাস)</label>
             <input className="field" type="number" min={0} value={settings.vipPriceBdt}
               onChange={(e) => setSettings({ ...settings, vipPriceBdt: Number(e.target.value) })} /></div>
+          <div><label className="fl">নোটিফিকেশন চালু করলে coin (একবার)</label>
+            <input className="field" type="number" min={0} value={settings.notificationCoinReward ?? 20}
+              onChange={(e) => setSettings({ ...settings, notificationCoinReward: Number(e.target.value) })} /></div>
           <div><label className="fl">বিজ্ঞাপনে coin (প্রতিবার)</label>
             <input className="field" type="number" min={0} value={settings.adCoinReward}
               onChange={(e) => setSettings({ ...settings, adCoinReward: Number(e.target.value) })} /></div>
@@ -195,7 +198,7 @@ export default function AdminPage() {
               }} /></div>
           </div>
         ))}
-        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Check-in coin (দিন ১–৭)</h3>
+        <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Check-in coin (দিন ১–৭, প্রতিদিন বাড়ে)</h3>
         <div className="form-grid">
           {settings.checkinRewards.map((r, i) => (
             <div key={i}><label className="fl">দিন {i + 1}</label>
@@ -216,7 +219,7 @@ export default function AdminPage() {
         <div style={{ overflowX: "auto" }}>
           <table className="admin-table">
             <thead><tr>
-              <th>সিরিজ</th><th>ভাষা</th><th>পর্ব</th><th>ফ্রি পর্ব</th><th>Coin</th><th>অবস্থা</th><th></th>
+              <th>সিরিজ</th><th>ভাষা</th><th>পর্ব</th><th>ফ্রি পর্ব</th><th>Coin</th><th>Views (আসল)</th><th>অবস্থা</th><th></th>
             </tr></thead>
             <tbody>
               {series.map((s) => (
@@ -237,6 +240,7 @@ export default function AdminPage() {
                       defaultValue={s.coinCost}
                       onBlur={(e) => patch({ seriesId: s.id, coinCost: Number(e.target.value) })} />
                   </td>
+                  <td>{s.viewCount ?? 0}</td>
                   <td><span className={`pill ${s.published ? "on" : "off"}`}>{s.published ? "Published" : "Hidden"}</span></td>
                   <td style={{ whiteSpace: "nowrap" }}>
                     <button className="small-btn" style={{ marginRight: 8 }}
