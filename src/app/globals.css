@@ -1281,3 +1281,7 @@ button,a{-webkit-tap-highlight-color:transparent}
   .splash,.sheet,.sheet-wrap,.skel{animation:none}
   .banner-track{scroll-behavior:auto}
 }
+
+/* v20: search typed text never clipped — explicit height/line-height */
+.search{min-height:42px}
+.search input{height:24px;line-height:24px;padding:0;color:var(--text)}
