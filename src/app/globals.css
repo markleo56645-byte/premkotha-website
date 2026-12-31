@@ -970,3 +970,22 @@ body{background:#000}
 .page-v10 .menu-list{margin-bottom:12px}
 .page-v10 .row-head{margin:14px 0 10px}
 .version-banner{margin-top:12px;padding:13px 16px}
+
+/* v11: tap video -> all options fade away, only full-screen video;
+   tap again -> options return. No website name/logo over the video. */
+.ui-fade{transition:opacity .28s ease,transform .28s ease,visibility .28s}
+.feed-wrap.ui-hidden .ui-fade,.player.ui-hidden .ui-fade{opacity:0;visibility:hidden;pointer-events:none}
+.feed-wrap.ui-hidden .feed-top{transform:translateY(-14px)}
+.feed-wrap.ui-hidden .rail{transform:translateX(18px)}
+.feed-wrap.ui-hidden .slide-info{transform:translateY(16px)}
+.player.ui-hidden .player-top{transform:translateY(-14px)}
+.player.ui-hidden .player-bottom,.player.ui-hidden .subtitles{transform:translateY(16px)}
+.feed-wrap .shade,.player .shade{transition:opacity .28s ease}
+.feed-wrap.ui-hidden .shade,.player.ui-hidden .shade{opacity:0}
+.tabs{transition:opacity .28s ease,transform .28s ease,margin-bottom .28s ease,visibility .28s}
+.tabs-ui-hidden{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(100%);margin-bottom:-64px}
+@media(prefers-reduced-motion:reduce){.ui-fade,.tabs,.feed-wrap .shade,.player .shade{transition:none}}
+
+/* v12 icon-only player actions */
+.pill-btn.icon-only{min-width:52px;justify-content:center;font-size:20px}
+.player-actions{justify-content:center;gap:14px}
