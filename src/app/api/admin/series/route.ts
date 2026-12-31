@@ -16,6 +16,11 @@ export async function GET(req: Request) {
     payments: db.payments,
     settings: db.settings,
     dbMode: dbMode(),
+    users: db.accounts.map((a) => ({
+      id: a.id, email: a.email, name: a.name, createdAt: a.createdAt,
+      coins: a.state.coins, vipUntil: a.state.vipUntil,
+      unlocked: a.state.unlocked.length, saved: a.state.savedSeries.length,
+    })),
     stats: {
       accounts: db.accounts.length,
       guests: Object.keys(db.guests).length,
