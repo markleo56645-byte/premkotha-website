@@ -1263,3 +1263,21 @@ html,body{overscroll-behavior:none}
 .lang-empty b{display:block;color:#fff;font-size:14.5px;margin-bottom:2px}
 .lang-empty p{margin:0}
 .feed .lang-empty{margin:120px 20px}
+
+/* v18: banner face visible (crop from top), For You rail higher */
+.banner-v10 .banner-img{object-position:center top}
+.rail,.rail-v10{bottom:64px}
+
+/* ---------- v19: smooth on low-end phones ----------
+   Cheaper blur, off-screen poster rows skipped by the renderer,
+   momentum scrolling, tap highlight removed. Layout unchanged. */
+.tabs{backdrop-filter:blur(8px)}
+.poster-card{content-visibility:auto;contain-intrinsic-size:104px 190px}
+.grid .poster-card{contain-intrinsic-size:auto 190px}
+.banner-track,.poster-row,.screen,.sheet{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+button,a{-webkit-tap-highlight-color:transparent}
+.slide{contain:layout paint}
+@media(prefers-reduced-motion:reduce){
+  .splash,.sheet,.sheet-wrap,.skel{animation:none}
+  .banner-track{scroll-behavior:auto}
+}
