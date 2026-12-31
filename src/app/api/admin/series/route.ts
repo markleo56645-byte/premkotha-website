@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readDb, writeDb, checkAdmin, dbMode } from "@/lib/store";
+import { isContentLang } from "@/lib/types";
 import type { Series, UserState } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
     hookHi: String(body.hookHi || ""),
     genreBn: String(body.genreBn || "প্রেম"),
     genreHi: String(body.genreHi || "प्रेम"),
-    lang: body.lang === "hi" ? "hi" : "bn",
+    lang: isContentLang(body.lang) ? body.lang : "bn",
     posterGradient: String(body.posterGradient || "linear-gradient(160deg,#1d4ed8,#db2777)"),
     posterUrl: body.posterUrl ? String(body.posterUrl) : undefined,
     freeEpisodes: Math.max(0, Number(body.freeEpisodes ?? 5) || 0),
@@ -172,6 +173,7 @@ export async function PATCH(req: Request) {
     }
     series.posterUrl = url || undefined;
   }
+  if (isContentLang(body.lang)) series.lang = body.lang;
   for (const k of ["titleBn","titleHi","hookBn","hookHi","genreBn","genreHi"] as const) {
     if (body[k] !== undefined) series[k] = String(body[k]);
   }
