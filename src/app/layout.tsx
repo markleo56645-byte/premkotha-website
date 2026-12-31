@@ -6,9 +6,9 @@ import { videoCdnOrigin } from "@/lib/video";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || process.env.SITE_URL || "https://premkotha-website.onrender.com"),
   other: { "google-adsense-account": "ca-pub-3396804333105338" },
-  title: "PremKotha (প্রেমকথা) — প্রতিদিন নতুন প্রেমের গল্প",
+  title: "PremKotha — A New Love Story Every Day",
   description:
-    "PremKotha — বাংলা ও হিন্দি ছোট ড্রামা। প্রতি পর্বে নতুন মোড়। প্রথম পর্বগুলো ফ্রি, পরে বিজ্ঞাপন, coin বা VIP দিয়ে দেখুন। Byte Dynamics-এর তৈরি।",
+    "PremKotha — Bangla and Hindi short dramas. A new twist in every episode. First episodes free, then watch with ads, coins or VIP. Made by Byte Dynamics.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -30,7 +30,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const cdn = videoCdnOrigin();
   return (
-    <html lang="bn">
+    <html lang="en">
       <head>
         <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossOrigin="anonymous" />
         {cdn ? <link rel="preconnect" href={cdn} crossOrigin="anonymous" /> : null}
