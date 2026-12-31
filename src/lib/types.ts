@@ -1,5 +1,24 @@
 export type Lang = "bn" | "hi";
 
+/** Content (drama) languages a viewer can pick, like real drama apps (v16).
+ *  Series are tagged with one of these codes; existing bn/hi rows keep
+ *  working, new languages simply have no dramas until admin adds them. */
+export type ContentLang = "en" | "bn" | "hi" | "zh" | "ko" | "ta" | "te" | "ur";
+export const CONTENT_LANGUAGES: { code: ContentLang; label: string }[] = [
+  { code: "en", label: "English" },
+  { code: "bn", label: "Bangla" },
+  { code: "hi", label: "Hindi" },
+  { code: "zh", label: "Chinese" },
+  { code: "ko", label: "Korean" },
+  { code: "ta", label: "Tamil" },
+  { code: "te", label: "Telugu" },
+  { code: "ur", label: "Urdu" },
+];
+export const isContentLang = (v: unknown): v is ContentLang =>
+  CONTENT_LANGUAGES.some((l) => l.code === v);
+export const contentLanguageLabel = (code: string): string =>
+  CONTENT_LANGUAGES.find((l) => l.code === code)?.label ?? code;
+
 export interface Episode {
   n: number;
   titleBn: string;
@@ -19,7 +38,7 @@ export interface Series {
   hookHi: string;
   genreBn: string;
   genreHi: string;
-  lang: Lang;
+  lang: ContentLang;
   /** Fallback gradient shown behind the poster image while it loads. */
   posterGradient: string;
   /** Real poster artwork: /posters/<id>.jpg, a URL, or admin-uploaded data URL. */

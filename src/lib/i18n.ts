@@ -118,6 +118,9 @@ export const t = {
     installBtn: "Add",
     installHint: "Tap “Add to Home screen / Install app” in your browser menu",
     banglaShows: "Bangla Shows", hindiShows: "Hindi Shows",
+    showAllLanguages: "Show All Languages",
+    noLanguageDramasSub: "New dramas in this language will appear here.",
+    contentLanguageSub: "Choose the language of the dramas you see",
     drama: "Drama", mystery: "Mystery",
   },
 } as const;
