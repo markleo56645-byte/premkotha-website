@@ -15,11 +15,11 @@ export async function generateMetadata(
   const s = db.series.find((x) => x.id === id && x.published);
   if (!s) return { title: "PremKotha" };
   return {
-    title: `${s.titleBn} — PremKotha (প্রেমকথা)`,
-    description: `${s.hookBn} ${s.episodes.length} পর্ব, প্রথম ${s.freeEpisodes} পর্ব ফ্রি। PremKotha-তে দেখুন।`,
+    title: `${s.lang === "bn" ? s.titleBn : s.titleHi} — PremKotha`,
+    description: `${s.lang === "bn" ? s.hookBn : s.hookHi} ${s.episodes.length} episodes, first ${s.freeEpisodes} free. Watch on PremKotha.`,
     openGraph: {
-      title: `${s.titleBn} — PremKotha`,
-      description: s.hookBn,
+      title: `${s.lang === "bn" ? s.titleBn : s.titleHi} — PremKotha`,
+      description: s.lang === "bn" ? s.hookBn : s.hookHi,
       images: s.posterUrl ? [{ url: s.posterUrl }] : [],
     },
   };
@@ -37,23 +37,22 @@ export default async function SeriesPage(
     <div className="admin-wrap" style={{ maxWidth: 640 }}>
       <Link href="/" aria-label="PremKotha home"><Logo size={36} /></Link>
       <div className="banner" style={{ background: s.posterGradient, marginTop: 24, minHeight: 320 }}>
-        {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={s.titleBn} width={720} height={960} decoding="async" />}
+        {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={s.lang === "bn" ? s.titleBn : s.titleHi} width={720} height={960} decoding="async" />}
         <div className="banner-shade" />
         <span className="badge free" style={{ alignSelf: "flex-start" }}>FREE</span>
-        <div className="b-title">{s.titleBn}</div>
-        <div className="b-sub">{s.titleHi}</div>
+        <div className="b-title">{s.lang === "bn" ? s.titleBn : s.titleHi}</div>
+        <div className="b-sub">{s.lang === "bn" ? "Bangla" : "Hindi"} · {s.episodes.length} Episodes</div>
       </div>
-      <p style={{ color: "var(--muted)", lineHeight: 1.8, fontSize: 16 }}>{s.hookBn}</p>
-      <p style={{ color: "var(--muted2)", lineHeight: 1.8, marginTop: 8 }}>{s.hookHi}</p>
+      <p style={{ color: "var(--muted)", lineHeight: 1.8, fontSize: 16 }}>{s.lang === "bn" ? s.hookBn : s.hookHi}</p>
       <p style={{ marginTop: 16, fontWeight: 700 }}>
-        {String(s.episodes.length).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])} পর্ব · {s.genreBn} · প্রথম {String(s.freeEpisodes).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])} পর্ব ফ্রি
+        {s.episodes.length} Episodes · First {s.freeEpisodes} episodes free
       </p>
       <Link href={`/?play=${s.id}:1`} className="primary-btn"
         style={{ display: "block", textAlign: "center", marginTop: 22 }}>
-        এখনই দেখুন — ফ্রি
+        Watch Now — Free
       </Link>
       <p className="sample-note" style={{ marginTop: 18 }}>
-        PremKotha · Byte Dynamics-এর তৈরি
+        PremKotha · Made by Byte Dynamics
       </p>
     </div>
   );
