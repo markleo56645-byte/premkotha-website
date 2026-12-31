@@ -16,10 +16,18 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const db = await readDb();
   const actor = resolveActor(db, req);
-  const { action, seriesId, episode } = (await req.json().catch(() => ({}))) as {
-    action?: string; seriesId?: string; episode?: number;
+  const { action, seriesId, episode, value } = (await req.json().catch(() => ({}))) as {
+    action?: string; seriesId?: string; episode?: number; value?: boolean;
   };
   const st = actor.state;
+  // "autoUnlock" is the Android v2 app's name for the same action.
+  if (action === "setAutoUnlock" || action === "autoUnlock") {
+    st.autoUnlock = value === true;
+    await writeDb(db);
+    const res = NextResponse.json({ user: publicUser(actor), vip: isVipActive(st) });
+    if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+    return res;
+  }
   const target = seriesId ? db.series.find((x) => x.id === seriesId && x.published) : undefined;
   if (!target) {
     return NextResponse.json({ error: "series not found" }, { status: 404 });
