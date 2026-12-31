@@ -27,8 +27,16 @@ export interface Series {
   freeEpisodes: number;
   coinCost: number;
   published: boolean;
+  /** Legacy display strings (v<=8 seed). Not shown anymore — real counts below. */
   views: string;
   likes: string;
+  /** Real view count, incremented when an episode player opens (v9). */
+  viewCount?: number;
+  /** Real per-day view buckets, Dhaka date "YYYY-MM-DD" -> views (v9).
+   *  Powers Daily/Weekly/Monthly Top Rank. Pruned to ~40 days. */
+  viewDays?: Record<string, number>;
+  /** When the series was added (admin). Absent on old seed rows. */
+  createdAt?: string;
   episodes: Episode[];
 }
 
@@ -57,6 +65,10 @@ export interface UserState {
   /** Rewarded-ad coin grants today (Dhaka date) — daily cap anti-farm. */
   adCoinDay?: string | null;
   adCoinCount?: number;
+  /** Auto-unlock locked episodes with coins without asking (v9, default off). */
+  autoUnlock?: boolean;
+  /** One-time notification-permission coin already granted (v9). */
+  notifCoinClaimed?: boolean;
 }
 
 export interface Account {
@@ -101,6 +113,8 @@ export interface Settings {
   nagadNumber: string;
   adCoinReward: number;
   checkinRewards: number[];
+  /** One-time coin for enabling notifications (v9). */
+  notificationCoinReward: number;
 }
 
 export function defaultSettings(): Settings {
@@ -110,7 +124,9 @@ export function defaultSettings(): Settings {
     bkashNumber: "",
     nagadNumber: "",
     adCoinReward: 5,
-    checkinRewards: [5, 5, 10, 10, 15, 15, 30],
+    // Escalating daily check-in: day 1..7 (admin-editable).
+    checkinRewards: [5, 10, 15, 20, 25, 30, 50],
+    notificationCoinReward: 20,
   };
 }
 

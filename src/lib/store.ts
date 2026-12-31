@@ -2,7 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
 import { Pool } from "pg";
-import type { Account, Db, PaymentRequest, Series, UserState } from "./types";
+import type { Account, Db, PaymentRequest, Series, Settings, UserState } from "./types";
 import { defaultSettings } from "./types";
 import { newUserState, seedDb } from "./seed";
 
@@ -125,6 +125,84 @@ async function ensureSchema(): Promise<void> {
   await schemaReady;
 }
 
+
+/* ---------------- v9 normalization (backward compatible) ----------------
+ * Existing Neon rows keep working: new fields live inside the same JSONB
+ * blobs (series data, account/guest state, settings), so no DDL migration
+ * is needed. normalizeDb fills defaults on read; the filled values persist
+ * on the next write. */
+const OLD_CHECKIN_DEFAULT = [5, 5, 10, 10, 15, 15, 30];
+
+export function normalizeSettings(raw: Partial<Settings> | undefined): Settings {
+  const d = defaultSettings();
+  const s: Settings = { ...d, ...(raw ?? {}) };
+  if (!Array.isArray(s.coinPacks) || !s.coinPacks.length) s.coinPacks = d.coinPacks;
+  if (!Array.isArray(s.checkinRewards) || !s.checkinRewards.length) {
+    s.checkinRewards = d.checkinRewards;
+  } else if (
+    s.checkinRewards.length === OLD_CHECKIN_DEFAULT.length &&
+    s.checkinRewards.every((n, i) => n === OLD_CHECKIN_DEFAULT[i])
+  ) {
+    // Untouched pre-v9 default -> new escalating ladder. Admin-edited
+    // values (anything different) are kept exactly as Mark set them.
+    s.checkinRewards = d.checkinRewards;
+  }
+  if (typeof s.notificationCoinReward !== "number" || s.notificationCoinReward < 0) {
+    s.notificationCoinReward = d.notificationCoinReward;
+  }
+  if (typeof s.adCoinReward !== "number") s.adCoinReward = d.adCoinReward;
+  s.bkashNumber = s.bkashNumber ?? "";
+  s.nagadNumber = s.nagadNumber ?? "";
+  return s;
+}
+
+function normalizeState(st: UserState): UserState {
+  if (typeof st.autoUnlock !== "boolean") st.autoUnlock = false;
+  if (typeof st.notifCoinClaimed !== "boolean") st.notifCoinClaimed = false;
+  st.savedSeries = st.savedSeries ?? [];
+  st.likedSeries = st.likedSeries ?? [];
+  st.unlocked = st.unlocked ?? [];
+  st.progress = st.progress ?? {};
+  return st;
+}
+
+export function normalizeDb(db: Db): Db {
+  db.settings = normalizeSettings(db.settings);
+  for (const x of db.series) {
+    if (typeof x.viewCount !== "number" || x.viewCount < 0) x.viewCount = 0;
+    if (!x.viewDays || typeof x.viewDays !== "object") x.viewDays = {};
+  }
+  for (const a of db.accounts) normalizeState(a.state);
+  for (const st of Object.values(db.guests)) normalizeState(st);
+  return db;
+}
+
+/** Dhaka date N days before today, YYYY-MM-DD. */
+export function dhakaDateOffset(daysAgo: number): string {
+  const d = new Date(Date.now() - daysAgo * 24 * 3600 * 1000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(d);
+}
+
+/** Real views in the last `days` Dhaka days (today included). */
+export function viewsInDays(series: Series, days: number): number {
+  const buckets = series.viewDays ?? {};
+  let total = 0;
+  for (let i = 0; i < days; i++) total += buckets[dhakaDateOffset(i)] ?? 0;
+  return total;
+}
+
+/** Count one real view (episode player opened) + prune old day buckets. */
+export function recordView(series: Series): void {
+  series.viewCount = (series.viewCount ?? 0) + 1;
+  const buckets = (series.viewDays = series.viewDays ?? {});
+  const today = todayDhaka();
+  buckets[today] = (buckets[today] ?? 0) + 1;
+  const cutoff = dhakaDateOffset(40);
+  for (const day of Object.keys(buckets)) {
+    if (day < cutoff) delete buckets[day];
+  }
+}
+
 /* Last snapshot read/written by this process, so writeDbPg only upserts
  * rows that actually changed (a coin unlock no longer rewrites the whole
  * catalogue/accounts/guests tables). Single-process assumption already
@@ -158,7 +236,7 @@ async function readDbPg(): Promise<Db> {
     await writeDbPg(seeded);
     return seeded;
   }
-  const db: Db = {
+  const db: Db = normalizeDb({
     series: series.rows.map((r) => r.data as Series),
     settings: settings.rows[0]?.data ?? defaultSettings(),
     accounts: accounts.rows.map((r): Account => ({
@@ -178,7 +256,7 @@ async function readDbPg(): Promise<Db> {
       phone: r.phone, trxId: r.trx_id, status: r.status,
       createdAt: new Date(r.created_at).toISOString(),
     })),
-  };
+  });
   lastSnapshot = snapshotOf(db);
   return db;
 }
@@ -270,7 +348,7 @@ let cache: Db | null = null;
 function migrate(raw: unknown): Db {
   const d = raw as Partial<Db> & { user?: UserState };
   if (d && Array.isArray(d.series) && d.settings && Array.isArray(d.accounts)) {
-    return d as Db;
+    return normalizeDb(d as Db);
   }
   // v1 shape -> v2 (keep catalogue + payments, add settings/accounts)
   const seeded = seedDb();
@@ -282,7 +360,7 @@ function migrate(raw: unknown): Db {
   if (d && Array.isArray(d.payments)) {
     seeded.payments = d.payments.map((x) => ({ ...x, ownerId: x.ownerId ?? "guest:legacy" }));
   }
-  return seeded;
+  return normalizeDb(seeded);
 }
 
 async function readDbJson(): Promise<Db> {

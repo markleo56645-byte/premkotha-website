@@ -2,8 +2,29 @@ import type { Lang } from "./types";
 
 export const t = {
   bn: {
-    following: "Following", forYou: "For You",
+    following: "অনুসরণ", forYou: "তোমার জন্য",
     home: "হোম", discover: "খুঁজুন", rewards: "পুরস্কার", profile: "প্রোফাইল",
+    myShows: "আমার শো", popular: "জনপ্রিয়", topRank: "শীর্ষ তালিকা", newTab: "নতুন",
+    popularNow: "এখন জনপ্রিয়", newReleases: "নতুন এসেছে", topRanked: "শীর্ষে থাকা",
+    daily: "আজ", weekly: "এই সপ্তাহ", monthly: "এই মাস",
+    views: "বার দেখা হয়েছে", notifications: "নোটিফিকেশন",
+    notifNewSeries: "নতুন সিরিজ এসেছে", notifCheckin: "আজকের check-in coin এখনো নেওয়া হয়নি",
+    notifCheckinSub: "পুরস্কার পাতা থেকে coin নিন", notifEmpty: "এখনো কোনো নোটিফিকেশন নেই",
+    savedList: "সংরক্ষিত", finished: "শেষ করা",
+    emptySaved: "এখনো কিছু সংরক্ষণ করেননি — পছন্দের ড্রামায় সংরক্ষণ চাপুন",
+    emptyFinished: "এখনো কোনো সিরিজ শেষ করেননি — শেষ পর্ব পর্যন্ত দেখলে এখানে আসবে",
+    wallet: "আমার ওয়ালেট", buyCoins: "coin কিনুন",
+    autoUnlock: "Auto-unlock", autoUnlockSub: "coin থাকলে তালাবদ্ধ পর্ব নিজে নিজে খুলে যাবে",
+    autoUnlocked: "Auto-unlock: পর্ব খুলে গেছে",
+    notifCoinTitle: "নোটিফিকেশন চালু করে coin নিন",
+    notifCoinSub: "নতুন পর্বের খবর পাবেন, সাথে একবারের coin বোনাস",
+    notifEnable: "নোটিফিকেশন চালু করুন", notifClaimed: "নোটিফিকেশন coin নেওয়া হয়েছে ✓",
+    notifDenied: "নোটিফিকেশন বন্ধ আছে — ব্রাউজারের সেটিংস থেকে চালু করুন, তাহলেই coin পাবেন",
+    notifUnsupported: "এই ব্রাউজারে নোটিফিকেশন চলবে না — coin দেওয়া হলো না",
+    adCoinLeft: "আজ আরো", adCoinTimes: "বার পাবেন",
+    searchHint: "নাম বা ধরন লিখে খুঁজুন", popularSearches: "জনপ্রিয় ড্রামা",
+    watchFromStart: "শুরু থেকে দেখুন", resume: "যেখানে থেমেছিলেন সেখান থেকে",
+    finishedBadge: "শেষ ✓", episodesCount: "পর্ব",
     search: "ড্রামা খুঁজুন…", free: "FREE", newEpisode: "নতুন পর্ব",
     episode: "পর্ব", episodes: "পর্বসমূহ", save: "সংরক্ষণ", saved: "সংরক্ষিত",
     share: "শেয়ার", like: "লাইক",
@@ -48,7 +69,7 @@ export const t = {
     vipUntil: "VIP চলবে", trxUsed: "এই TrxID আগেই জমা হয়েছে",
     loadError: "লোড হলো না — ইন্টারনেট দেখে আবার চেষ্টা করুন", retry: "আবার চেষ্টা করুন",
     emptyFollowing: "এখনো কিছু সংরক্ষণ করেননি — পছন্দের ড্রামা সংরক্ষণ করলে এখানে আসবে",
-    emptyContinue: "এখনো দেখা শুরু করেননি — হোম থেকে একটা ড্রামা চালান",
+    emptyContinue: "এখনো দেখা শুরু করেননি — খুঁজুন থেকে একটা ড্রামা চালান",
     videoError: "ভিডিও চলল না — আবার চেষ্টা করুন",
     fillPayment: "মোবাইল নম্বর আর TrxID দুটোই দিন",
     invalidPhone: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে শুরু, ১১ সংখ্যা)",
@@ -60,8 +81,29 @@ export const t = {
     soundOn: "শব্দ চালু", soundOff: "শব্দ বন্ধ",
   },
   hi: {
-    following: "Following", forYou: "For You",
+    following: "फ़ॉलोइंग", forYou: "आपके लिए",
     home: "होम", discover: "खोजें", rewards: "इनाम", profile: "प्रोफ़ाइल",
+    myShows: "मेरे शो", popular: "लोकप्रिय", topRank: "टॉप रैंक", newTab: "नई",
+    popularNow: "अभी लोकप्रिय", newReleases: "नए आए हैं", topRanked: "टॉप पर हैं",
+    daily: "आज", weekly: "इस हफ़्ते", monthly: "इस महीने",
+    views: "बार देखा गया", notifications: "नोटिफ़िकेशन",
+    notifNewSeries: "नई सीरीज़ आई है", notifCheckin: "आज के check-in coin अभी नहीं लिए",
+    notifCheckinSub: "इनाम पेज से coin लें", notifEmpty: "अभी कोई नोटिफ़िकेशन नहीं है",
+    savedList: "सेव किया", finished: "पूरी देखी",
+    emptySaved: "अभी कुछ सेव नहीं किया — पसंदीदा ड्रामा पर सेव दबाएँ",
+    emptyFinished: "अभी कोई सीरीज़ पूरी नहीं देखी — आखिरी एपिसोड तक देखने पर यहाँ आएगी",
+    wallet: "मेरा वॉलेट", buyCoins: "coin खरीदें",
+    autoUnlock: "Auto-unlock", autoUnlockSub: "coin होने पर लॉक एपिसोड अपने आप खुल जाएगा",
+    autoUnlocked: "Auto-unlock: एपिसोड खुल गया",
+    notifCoinTitle: "नोटिफ़िकेशन चालू करके coin लें",
+    notifCoinSub: "नए एपिसोड की ख़बर मिलेगी, साथ में एक बार का coin बोनस",
+    notifEnable: "नोटिफ़िकेशन चालू करें", notifClaimed: "नोटिफ़िकेशन coin ले लिया ✓",
+    notifDenied: "नोटिफ़िकेशन बंद है — ब्राउज़र सेटिंग्स से चालू करें, तभी coin मिलेगा",
+    notifUnsupported: "इस ब्राउज़र में नोटिफ़िकेशन नहीं चलेगा — coin नहीं दिया गया",
+    adCoinLeft: "आज और", adCoinTimes: "बार मिलेगा",
+    searchHint: "नाम या प्रकार लिखकर खोजें", popularSearches: "लोकप्रिय ड्रामा",
+    watchFromStart: "शुरू से देखें", resume: "जहाँ रुके थे वहाँ से",
+    finishedBadge: "पूरी ✓", episodesCount: "एपिसोड",
     search: "ड्रामा खोजें…", free: "FREE", newEpisode: "नया एपिसोड",
     episode: "एपिसोड", episodes: "एपिसोड", save: "सेव करें", saved: "सेव किया",
     share: "शेयर", like: "लाइक",
@@ -106,7 +148,7 @@ export const t = {
     vipUntil: "VIP चलेगा", trxUsed: "यह TrxID पहले जमा हो चुका है",
     loadError: "लोड नहीं हुआ — इंटरनेट देखकर फिर कोशिश करें", retry: "फिर कोशिश करें",
     emptyFollowing: "अभी कुछ सेव नहीं किया — पसंदीदा ड्रामा सेव करने पर यहाँ आएगा",
-    emptyContinue: "अभी देखना शुरू नहीं किया — होम से एक ड्रामा चलाएँ",
+    emptyContinue: "अभी देखना शुरू नहीं किया — खोजें से एक ड्रामा चलाएँ",
     videoError: "वीडियो नहीं चला — फिर कोशिश करें",
     fillPayment: "मोबाइल नंबर और TrxID दोनों दें",
     invalidPhone: "सही मोबाइल नंबर दें (01 से शुरू, ११ अंक)",
@@ -126,4 +168,18 @@ const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 export function num(n: number, lang: Lang): string {
   if (lang === "hi") return String(n);
   return String(n).replace(/\d/g, (d) => BN_DIGITS[Number(d)]);
+}
+
+/** Compact real view count: 950 -> ৯৫০, 12500 -> ১২.৫ হা., 230000 -> ২.৩ লাখ. */
+export function fmtViews(n: number, lang: Lang): string {
+  const v = Math.max(0, Math.floor(n || 0));
+  let text: string;
+  if (v >= 100000) text = `${trimZero(v / 100000)} ${lang === "bn" ? "লাখ" : "लाख"}`;
+  else if (v >= 1000) text = `${trimZero(v / 1000)} ${lang === "bn" ? "হা." : "हज़ार"}`;
+  else text = String(v);
+  return lang === "bn" ? text.replace(/\d/g, (d) => BN_DIGITS[Number(d)]) : text;
+}
+function trimZero(x: number): string {
+  const r = Math.round(x * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
