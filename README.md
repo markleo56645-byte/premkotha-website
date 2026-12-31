@@ -266,3 +266,4 @@ Mark-এর নির্দেশে (2026-12-30) ওয়েবসাইটক
 
 
 v12: no text overlay inside video area (For You + Player); icon options only, tap toggles icons.
+v13: Watch Now pill restored bottom-left in For You; no title/description text over video, icon rail right, tap toggles all options. Version/SW 13.0.0 / premkotha-v13.
