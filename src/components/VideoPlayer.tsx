@@ -39,6 +39,15 @@ export default function VideoPlayer({
     if (!video || !src) return;
     let hls: { destroy: () => void } | null = null;
     let cancelled = false;
+    let recovered = false;
+    // Pause when the tab/app is hidden (battery + data), resume only
+    // if it was playing when hidden.
+    let wasPlaying = false;
+    const onVisibility = () => {
+      if (document.hidden) { wasPlaying = !video.paused; video.pause(); }
+      else if (wasPlaying && autoPlay) video.play().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     if (src.includes(".m3u8")) {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = src;
@@ -48,9 +57,22 @@ export default function VideoPlayer({
         import("hls.js").then(({ default: Hls }) => {
           if (cancelled) return;
           if (!Hls.isSupported()) { onError?.(); return; }
-          const inst = new Hls({ maxBufferLength: 30, capLevelToPlayerSize: true });
+          const inst = new Hls({
+            maxBufferLength: 18, maxMaxBufferLength: 30,
+            backBufferLength: 10, capLevelToPlayerSize: true,
+          });
           hls = inst;
-          inst.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) onError?.(); });
+          inst.on(Hls.Events.ERROR, (_e, data) => {
+            if (!data.fatal) return;
+            // One silent recovery attempt before showing an error.
+            if (!recovered && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              recovered = true; inst.startLoad(); return;
+            }
+            if (!recovered && data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              recovered = true; inst.recoverMediaError(); return;
+            }
+            onError?.();
+          });
           inst.loadSource(src);
           inst.attachMedia(video);
         }).catch(() => onError?.());
@@ -61,6 +83,7 @@ export default function VideoPlayer({
     if (autoPlay) video.play().catch(() => {});
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
       hls?.destroy();
       video.removeAttribute("src");
       video.load();
@@ -75,7 +98,7 @@ export default function VideoPlayer({
       muted={muted}
       loop={loop}
       playsInline
-      preload="metadata"
+      preload={autoPlay ? "auto" : "metadata"}
       onTimeUpdate={(e) => {
         const v = e.currentTarget;
         onTimeUpdate?.(v.currentTime, v.duration || 0);

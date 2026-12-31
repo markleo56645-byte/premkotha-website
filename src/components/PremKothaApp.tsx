@@ -111,14 +111,22 @@ export default function PremKothaApp() {
   const [feedUiHidden, setFeedUiHidden] = useState(false);
   const L = strings(lang);
 
+  const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(""), 2600);
+    // Clear the previous timer so an old toast never cuts a new one short.
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 2600);
   }, []);
 
+  const loadInFlightRef = useRef(false);
   const load = useCallback(async () => {
+    if (loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 45000);
     try {
-      const res = await fetch("/api/catalog");
+      const res = await fetch("/api/catalog", { signal: ctrl.signal, cache: "no-store" });
       if (!res.ok) throw new Error("catalog failed");
       const data = await res.json();
       setAllSeries(data.series ?? []);
@@ -130,6 +138,8 @@ export default function PremKothaApp() {
     } catch {
       setLoadError(true);
     } finally {
+      window.clearTimeout(timer);
+      loadInFlightRef.current = false;
       setLoading(false);
     }
   }, []);
@@ -137,7 +147,7 @@ export default function PremKothaApp() {
   useEffect(() => { load(); }, [load]);
   // Splash leaves the DOM after its animation (never blocks taps/a11y).
   useEffect(() => {
-    const t = window.setTimeout(() => setShowSplash(false), 2200);
+    const t = window.setTimeout(() => setShowSplash(false), 1500);
     return () => window.clearTimeout(t);
   }, []);
   // Remember content-language choice across visits (UI stays English).
@@ -164,7 +174,7 @@ export default function PremKothaApp() {
     if (q.get("nosplash")) return;
     if (localStorage.getItem("pk-notif-sheet")) return;
     if (!("Notification" in window) || Notification.permission !== "default") return;
-    const timer = window.setTimeout(() => setNotifSheet(true), 2400);
+    const timer = window.setTimeout(() => setNotifSheet(true), 1900);
     return () => window.clearTimeout(timer);
   }, []);
   const dismissNotifSheet = useCallback(() => {
@@ -801,6 +811,7 @@ function HomeFeed(props: {
   }, [series]);
   useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
   useEffect(() => { props.setUiHidden(false); }, [active]);
+  useEffect(() => () => { if (settleRef.current) clearTimeout(settleRef.current); }, []);
 
   return (
     <div className={`feed-wrap${uiHidden ? " ui-hidden" : ""}`} style={{ position: "relative", flex: 1, overflow: "hidden" }}>
@@ -827,7 +838,7 @@ function HomeFeed(props: {
           return (
             <section className="slide" key={s.id} data-idx={idx} onPointerDown={onSlidePointerDown} onPointerUp={onSlidePointerUp}>
               <div className="poster-fill" style={{ background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
+                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
               </div>
               {idx === active && epData?.videoUrl && (
                 <VideoPlayer src={epData.videoUrl} muted loop autoPlay />
@@ -891,7 +902,7 @@ function PosterCard({ s, lang, L, rank, viewsOverride, onClick }: {
   return (
     <button type="button" className="poster-card" onClick={onClick} aria-label={title(s, lang)}>
       <div className="poster" style={{ background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
         <div className="poster-shade" />
         {rank !== undefined && <span className="rank rank-v10">{rank}</span>}
         <span className="poster-views">{Icon.eye(12)} {fmtViews(viewsOverride ?? s.viewCount)}</span>
@@ -913,15 +924,17 @@ function BannerCarousel(props: {
   const { items, lang, L } = props;
   const trackRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  useEffect(() => { setActive(0); trackRef.current?.scrollTo({ left: 0 }); }, [items]);
+  const activeRef = useRef(0);
+  useEffect(() => { activeRef.current = 0; setActive(0); trackRef.current?.scrollTo({ left: 0 }); }, [items]);
   if (!items.length) return null;
   return (
     <div className="banner-carousel">
       <div className="banner-track" ref={trackRef}
         onScroll={(e) => {
           const el = e.currentTarget;
-          const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-          if (i !== active) setActive(Math.min(items.length - 1, Math.max(0, i)));
+          const i = Math.min(items.length - 1, Math.max(0,
+            Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
+          if (i !== activeRef.current) { activeRef.current = i; setActive(i); }
         }}>
         {items.map((s) => (
           <div key={s.id} className="banner banner-v10" style={{ background: s.posterGradient }}
@@ -1122,7 +1135,7 @@ function SeriesSheet(props: {
         <button className="sheet-close" onClick={props.onClose} aria-label={L.close}>×</button>
         <div className="sheet-head">
           <div className="poster" style={{ background: s.posterGradient }}>
-            {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
+            {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
             <div className="poster-shade" />
             <div className="p-title">{title(s, lang)}</div>
           </div>
@@ -1238,6 +1251,7 @@ function Player(props: {
   const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const lastTapRef = useRef(0);
   const uiTimerRef = useRef<number | null>(null);
+  const lastTimeRef = useRef(-1);
   // Single tap toggles all options; double tap play/pause. Error stays visible.
   function onPlayerPointerDown(e: React.PointerEvent) {
     tapRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
@@ -1293,14 +1307,20 @@ function Player(props: {
   return (
     <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerUp={onPlayerPointerUp}>
       <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
       </div>
       {src && !videoError && (
         <VideoPlayer key={`${src}-${retryKey}`} src={src} autoPlay muted={muted} videoRef={videoRef}
           onPlay={() => setPlayingNow(true)}
           onPause={() => setPlayingNow(false)}
           onError={() => setVideoError(true)}
-          onTimeUpdate={(c, d) => { setCur(c); setDur(d); if (d) setProgress(c / d); }}
+          onTimeUpdate={(c, d) => {
+            // timeupdate fires ~4x/sec; only re-render when the shown
+            // second / seek position actually changes (smoother player).
+            if (Math.abs(c - lastTimeRef.current) < 0.25 && d === dur) return;
+            lastTimeRef.current = c;
+            setCur(c); setDur(d); if (d) setProgress(c / d);
+          }}
           onEnded={() => {
             const v = videoRef.current;
             // Only auto-advance after a real play-through (not on load error).
@@ -1643,7 +1663,7 @@ function MyShows(props: {
       onClick={() => (done ? props.onOpenSheet(s) : props.onWatch(s, ep))}
       aria-label={title(s, lang)}>
       <div className="poster" style={{ background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
+        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
         <div className="poster-shade" />
         {done
           ? <span className="badge vip">{L.finishedBadge}</span>
@@ -1857,7 +1877,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 16.0.0 · {L.madeBy}</small>
+          <small>{L.version} 19.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
