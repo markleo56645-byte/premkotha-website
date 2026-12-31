@@ -994,3 +994,254 @@ body{background:#000}
 .watch-now-pill{position:absolute;left:14px;bottom:18px;z-index:15;display:inline-flex;align-items:center;gap:7px;background:linear-gradient(90deg,var(--pink),#db2777);color:#fff;font-weight:800;font-size:14px;padding:10px 20px;border-radius:999px;box-shadow:0 8px 24px rgba(225,29,72,.45);white-space:nowrap}
 .watch-now-pill:active{transform:scale(.98)}
 .feed-wrap.ui-hidden .watch-now-pill{transform:translateY(16px)}
+
+/* ---------- v14: normal real-app density (Mark: smaller logo/text,
+   clearer/bigger-feeling screen, exactly reference arrangement) ----------
+   Everything scales down a step: slim top bar, small wordmark, small
+   sub-tab chips, tighter poster grid + titles, small bottom-tab
+   icons/labels, small rail icons, small Watch Now. Content (banner,
+   posters, video) gets the space instead. */
+body{font-size:14px}
+.logo{font-size:15px;gap:6px}
+.logo-mark{border-radius:7px}
+
+/* splash: black, small logo center */
+.splash-v10{gap:11px}
+.splash-v10 .name{font-size:26px;letter-spacing:-.3px}
+
+/* top bar: slim, small logo left, search/bell/coin right */
+.topbar{padding:calc(6px + env(safe-area-inset-top)) 12px 7px;gap:8px}
+.topbar-brand{gap:6px;font-size:15px}
+.topbar-actions{gap:6px}
+.topbar-btn{width:30px;height:30px}
+.topbar-btn svg{width:16px;height:16px}
+.notif-dot{top:5px;right:6px;width:6px;height:6px}
+.coin-pill{height:30px;padding:0 10px;font-size:12px;gap:4px}
+.coin-pill svg{width:14px;height:14px}
+
+/* discover sub-tabs: small text chips row */
+.page{padding:calc(8px + env(safe-area-inset-top)) 12px 20px}
+.page-v9,.page-v10{padding-top:9px}
+.subtabs-v10{gap:17px;margin-bottom:11px;padding-bottom:1px}
+.subtabs-v10 button{font-size:13.5px;font-weight:700;padding:4px 1px;color:var(--muted2)}
+.subtabs-v10 button.active{color:#fff}
+.subtabs-v10 button.active::after{height:2.5px;bottom:-2px}
+.discover-head{margin-bottom:11px}
+.lang-toggle{padding:2px}
+.lang-toggle button{padding:4px 10px;font-size:11.5px;min-height:28px}
+.chips{gap:6px;margin-bottom:12px}
+.chip{padding:5px 12px;font-size:12px;font-weight:600;min-height:30px}
+.search{padding:8px 13px;margin-bottom:11px;gap:8px}
+.search input{font-size:13px}
+.search svg{width:16px;height:16px}
+
+/* banner: clear, dots small, title small */
+.banner{border-radius:13px;min-height:168px;padding:13px;margin-bottom:11px}
+.banner-v10{min-height:238px}
+.banner-v10 .b-title{font-size:18px;max-width:84%}
+.banner .b-title{font-size:17px;margin:5px 0 2px}
+.banner .b-sub,.b-genre{font-size:11.5px}
+.banner .b-meta{font-size:11px;margin-top:4px}
+.banner-views{top:10px;left:10px;font-size:11px;padding:3px 8px;gap:4px}
+.banner-play{width:36px;height:36px;right:11px;bottom:11px}
+.banner-play svg{width:16px;height:16px}
+.banner-dots{gap:5px;padding:9px 0 1px}
+.banner-dots button{width:5px;height:5px}
+.banner-dots button.active{width:16px}
+.banner-track{gap:10px;margin:0 -12px;padding:0 12px}
+.badges{gap:5px;margin-bottom:5px}
+.badge{font-size:9px;padding:2px 6px}
+
+/* poster grid: tight 3-col, small clear titles */
+.row-head{margin:14px 0 9px}
+.row-head h3{font-size:14.5px}
+.row-head span,.see-all{font-size:11px}
+.grid{gap:13px 8px}
+.poster-row{gap:8px;margin:0 -12px;padding-left:12px;padding-right:12px}
+.poster-card{width:104px}
+.poster{width:104px;border-radius:8px;padding:6px}
+.grid .poster{width:100%}
+.poster-card .meta{margin-top:5px;font-size:11.5px;font-weight:600;line-height:1.3}
+.poster-card .sub{font-size:10.5px;margin-top:1px}
+.poster .rank,.poster .rank-v10{font-size:24px}
+.poster-views{font-size:9.5px;padding:1px 6px;gap:3px;bottom:5px}
+.poster-card .poster-views{right:5px}
+.poster .badge{top:5px;left:5px;font-size:8.5px;padding:1px 5px}
+.poster .play-chip{width:30px;height:30px}
+
+/* bottom tabs: small icons + labels, slim bar */
+.tabs{padding:3px 4px calc(3px + env(safe-area-inset-bottom))}
+.tabs button,.tabs-5 button{font-size:9.5px;font-weight:600;gap:1px;padding:2px 0;min-height:40px;line-height:1.2}
+.tabs button svg,.tabs-5 button svg{width:18px;height:18px}
+.tabs button.active::before{top:-3px;width:16px;height:2.5px}
+
+/* For You: small rail icons right, small Watch Now, no other text */
+.feed-top{padding:calc(6px + env(safe-area-inset-top)) 10px 8px}
+.feed-brand{font-size:14px;gap:6px}
+.feed-tabs{gap:18px}
+.feed-tabs button{font-size:13px}
+.rail,.rail-v10{right:5px;bottom:14px;width:48px;gap:14px}
+.rail button,.rail-v10 button{width:48px;font-size:10px;font-weight:600;gap:2px;min-height:40px}
+.rail .ic{width:34px;height:34px}
+.rail .ic svg{width:23px;height:23px}
+.watch-now-pill{left:12px;bottom:14px;gap:5px;font-size:12px;font-weight:700;padding:7px 14px}
+.watch-now-pill svg{width:13px;height:13px}
+.watch-btn{font-size:12.5px;padding:8px 15px;margin-top:8px}
+.gift-btn{width:29px;height:29px}
+.gift-btn svg{width:16px;height:16px}
+.coin-pill-feed{height:29px;padding:0 8px;font-size:11.5px}
+.feed-actions{gap:5px}
+.feed-actions .gift-btn{width:29px;height:29px}
+.feed-actions .gift-btn svg{width:15px;height:15px}
+
+/* rewards / wallet: compact */
+.wallet-tabs{margin-bottom:12px;padding:3px}
+.wallet-tabs button{padding:7px 4px;font-size:13px}
+.coin-hero{padding:13px;margin-bottom:11px;border-radius:13px}
+.coin-hero-v10{padding:15px 14px}
+.coin-hero .amt{font-size:24px}
+.coin-hero-v10 .amt{font-size:32px}
+.coin-hero .lbl{font-size:11.5px}
+.coin-hero-v10 .earned{font-size:11.5px;margin-top:4px}
+.card{padding:13px;margin-bottom:11px;border-radius:13px}
+.card h3{font-size:13.5px;margin-bottom:10px}
+.card-sub{font-size:12px}
+.checkin-row{gap:5px;margin-bottom:10px}
+.checkin-day{padding:6px 1px;font-size:9.5px;border-radius:8px}
+.checkin-day b{font-size:11.5px}
+.streak-day{padding:7px 1px}
+.primary-btn{padding:11px;font-size:13.5px;border-radius:11px}
+.ghost-btn{padding:10px;font-size:13px;border-radius:11px}
+.task-card{padding:4px 13px}
+.task-row{gap:10px;padding:11px 0}
+.task-ic{width:36px;height:36px;border-radius:10px}
+.task-ic svg{width:18px;height:18px}
+.task-text b{font-size:13px}
+.task-text small{font-size:11px}
+.task-reward{font-size:12px}
+.task-btn{min-width:54px;padding:7px 11px;font-size:12px}
+.vip-card{padding:14px;margin-bottom:11px;border-radius:13px}
+.vip-card h3{font-size:16px}
+.vip-card p{font-size:12px;margin:4px 0 10px}
+.vip-price{font-size:20px}
+.pack-grid{gap:7px}
+.pack{padding:11px 3px;border-radius:11px}
+.pack .coins{font-size:15px}
+.pack .price{font-size:12.5px;margin-top:4px}
+.pack .bonus{font-size:10.5px;min-height:13px}
+.pay-method{padding:10px;font-size:13px}
+.field{padding:10px 12px;font-size:13.5px}
+.pay-number{padding:10px 12px;font-size:12px}
+.pay-number b{font-size:14px}
+.google-btn{padding:10px;font-size:13.5px}
+.unlock-opt{padding:12px;font-size:13.5px;gap:11px;margin-top:9px}
+.unlock-opt small{font-size:11.5px}
+.unlock-opt .ic{width:36px;height:36px}
+
+/* my shows / profile: compact */
+.myshows-tabs{gap:15px}
+.myshows-tabs button{font-size:13px}
+.profile-head{padding:12px;gap:11px;margin-bottom:11px;border-radius:13px}
+.profile-head-v10{padding:12px;margin-bottom:10px}
+.avatar{width:44px;height:44px;font-size:18px}
+.profile-head h3{font-size:15px}
+.profile-head p{font-size:11.5px;margin-top:2px}
+.profile-login-btn{font-size:12.5px;padding:8px 16px}
+.wallet-card{padding:12px 13px;margin-bottom:10px;border-radius:13px}
+.page-v10 .wallet-card{padding:12px 13px;margin-bottom:10px}
+.wallet-amt{font-size:17px}
+.wallet-lbl{font-size:11.5px}
+.wallet-buy{font-size:12px;padding:8px 14px}
+.menu-list{border-radius:13px;margin-bottom:11px}
+.page-v10 .menu-list{margin-bottom:10px}
+.menu-item{padding:12px 13px;font-size:13px;gap:8px}
+.page-v10 .menu-item{padding:11px 13px}
+.menu-text b{font-size:13px}
+.menu-text small{font-size:11px}
+.menu-item span{font-size:12px}
+.menu-arrow{font-size:16px}
+.menu-sub{padding-left:24px;font-size:12.5px}
+.switch{width:44px;height:25px}
+.switch i{width:19px;height:19px}
+.switch.on i{transform:translateX(19px)}
+.content-toggle button{padding:5px 9px;font-size:11.5px}
+.stat{padding:11px;border-radius:11px}
+.stat .v{font-size:16px}
+.stat .k{font-size:11px}
+.version-banner{padding:11px 13px;margin-top:10px;border-radius:13px;gap:10px}
+.version-banner b{font-size:14px}
+.version-banner small{font-size:10.5px}
+
+/* sheets / player / overlays: compact */
+.sheet{border-radius:18px 18px 0 0;padding:8px 13px calc(14px + env(safe-area-inset-bottom))}
+.grab{width:32px;margin-bottom:11px}
+.sheet-close{width:29px;height:29px;font-size:14px;top:8px;right:10px}
+.sheet-head{gap:11px;margin-bottom:10px}
+.sheet-head .poster{width:62px}
+.sheet-head h3{font-size:15px;padding-right:28px}
+.sheet-head .hook{font-size:11.5px}
+.range-tabs{gap:6px;margin:10px 0}
+.ep-grid{gap:6px}
+.ep-btn{height:44px;font-size:12.5px;border-radius:8px}
+.sheet .watch-btn{padding:11px;font-size:13.5px}
+.notif-sheet-bell{width:60px;height:60px;margin:4px auto 11px}
+.notif-sheet-bell svg{width:28px;height:28px}
+.notif-sheet h3{font-size:17px}
+.notif-benefits{margin:14px 0 16px;gap:10px}
+.notif-benefits li{font-size:13px;gap:9px}
+.benefit-check{width:20px;height:20px}
+.comment-sheet h3{font-size:15px}
+.comment-empty-ic{width:50px;height:50px}
+.comment-empty b{font-size:14px}
+.comment-empty p{font-size:12px}
+.overlay-head{padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:8px}
+.overlay-title{font-size:15px}
+.overlay-body{padding:4px 12px 22px}
+.notif-item{padding:10px 12px;gap:10px;border-radius:13px;margin-bottom:8px}
+.notif-ic{width:38px;height:38px;border-radius:10px}
+.notif-thumb{width:38px;height:52px}
+.notif-text b{font-size:12.5px}
+.notif-text small{font-size:11px}
+.notif-empty-bell{width:68px;height:68px;margin-bottom:14px}
+.notif-empty-bell svg{width:31px;height:31px}
+.notif-empty b{font-size:15px}
+.notif-empty p{font-size:12px}
+.player-top{padding:calc(8px + env(safe-area-inset-top)) 10px 8px;gap:8px}
+.icon-btn{width:32px;height:32px}
+.icon-btn svg{width:17px;height:17px}
+.play-big{width:54px;height:54px}
+.player-bottom{padding:5px 12px calc(11px + env(safe-area-inset-bottom))}
+.pill-btn{font-size:11.5px;padding:7px 12px;min-height:34px}
+.pill-btn.icon-only{min-width:44px;font-size:16px}
+.seek-row{font-size:10.5px;margin-bottom:6px}
+.toast{font-size:12.5px;padding:9px 15px;bottom:78px}
+.install-banner{padding:8px 10px;gap:8px;border-radius:12px;bottom:calc(50px + env(safe-area-inset-bottom))}
+.install-banner .ib-title{font-size:12px}
+.install-banner .ib-sub{font-size:10.5px}
+.install-banner .ib-btn{font-size:11.5px;padding:7px 11px}
+.rank-item{gap:10px;padding:8px 11px 8px 10px;border-radius:13px}
+.rank-num{width:24px;font-size:17px}
+.rank-thumb{width:44px;height:60px}
+.rank-text b{font-size:13px}
+.rank-text small{font-size:11px}
+.rank-views{font-size:11.5px}
+.period-toggle{margin-bottom:12px}
+.period-toggle button{padding:6px 4px;font-size:12px;min-height:32px}
+.empty-state{font-size:12.5px;padding:20px 13px;border-radius:13px}
+.sample-note{font-size:11px}
+
+@media(max-width:380px){
+  .subtabs-v10{gap:14px}
+  .subtabs-v10 button{font-size:12.5px}
+  .banner-v10{min-height:214px}
+  .banner-v10 .b-title{font-size:16.5px}
+  .poster-card{width:96px}.poster{width:96px}
+  .grid .poster{width:100%}
+  .topbar-brand{font-size:14px}
+  .rail,.rail-v10{width:44px}
+  .rail button,.rail-v10 button{width:44px}
+  .rail .ic svg{width:21px;height:21px}
+  .task-btn{min-width:48px;padding:7px 9px}
+  .profile-login-btn{padding:8px 13px}
+  .content-toggle button{padding:5px 7px;font-size:11px}
+}
