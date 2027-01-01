@@ -1,5 +1,16 @@
 import type { Db, Episode, Series, UserState } from "./types";
 import { defaultSettings } from "./types";
+import { drama2Series } from "./drama2";
+
+/** Idempotent migration (v23): ensure Mark's real drama2 series exists in
+ *  an already-seeded DB. Inserts at front if missing; if present, refreshes
+ *  episode URLs/poster/rules while preserving view/like/save counters.
+ *  Existing series, accounts, payments and settings are untouched. */
+export function ensureRealSeries(db: Db): void {
+  const i = db.series.findIndex((x) => x.id === "drama2");
+  if (i === -1) db.series.unshift(drama2Series());
+  else db.series[i] = drama2Series(db.series[i]);
+}
 
 /**
  * Seed catalogue for v1.
@@ -62,6 +73,7 @@ function s(partial: Omit<Series, "episodes"> & { episodeCount: number; seedOffse
 export function seedDb(): Db {
   return {
     series: [
+      drama2Series(),
       s({
         id: "gorib-meyeti",
         titleBn: "গরিব মেয়েটি আসলে কোটিপতির মেয়ে",

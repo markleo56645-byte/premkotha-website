@@ -143,6 +143,9 @@ export interface Settings {
   appVersionCode: number;
   appVersionName: string;
   appDownloadUrl: string;
+  /** Cloudinary unsigned upload for admin video uploads (v23). */
+  cloudinaryCloudName: string;
+  cloudinaryUploadPreset: string;
 }
 
 export function defaultSettings(): Settings {
@@ -158,6 +161,8 @@ export function defaultSettings(): Settings {
     appVersionCode: 7,
     appVersionName: "7.0",
     appDownloadUrl: "",
+    cloudinaryCloudName: "yymgvryx",
+    cloudinaryUploadPreset: "premkotha_unsigned",
   };
 }
 

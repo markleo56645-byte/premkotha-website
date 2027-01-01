@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { Pool } from "pg";
 import type { Account, Db, PaymentRequest, Series, Settings, UserState } from "./types";
 import { defaultSettings } from "./types";
-import { newUserState, repairDeadSeedVideos, seedDb } from "./seed";
+import { ensureRealSeries, newUserState, repairDeadSeedVideos, seedDb } from "./seed";
 
 /**
  * Data-access layer (v2 — real persistence).
@@ -162,6 +162,10 @@ export function normalizeSettings(raw: Partial<Settings> | undefined): Settings 
   s.appDownloadUrl = s.appDownloadUrl ?? "";
   s.bkashNumber = s.bkashNumber ?? "";
   s.nagadNumber = s.nagadNumber ?? "";
+  // v23: Mark's Cloudinary (free, markleo56645@gmail.com) — fill only if empty,
+  // admin-edited values are kept.
+  if (!s.cloudinaryCloudName) s.cloudinaryCloudName = "yymgvryx";
+  if (!s.cloudinaryUploadPreset) s.cloudinaryUploadPreset = "premkotha_unsigned";
   return s;
 }
 
@@ -178,6 +182,7 @@ function normalizeState(st: UserState): UserState {
 
 export function normalizeDb(db: Db): Db {
   repairDeadSeedVideos(db);
+  ensureRealSeries(db);
   db.settings = normalizeSettings(db.settings);
   for (const x of db.series) {
     if (typeof x.viewCount !== "number" || x.viewCount < 0) x.viewCount = 0;
