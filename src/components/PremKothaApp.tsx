@@ -755,6 +755,62 @@ function InstallBanner({ lang, showToast }: { lang: Lang; showToast: (m: string)
 /* ================= Home feed ================= */
 /* v34: ONE shared vertical pager — For You and series player use the
    exact same component, classes and gesture code (Mark: same same). */
+
+/* v35: ONE shared seek bar — For You and series player identical,
+   inside the slide (moves away with swipe, never stuck on screen).
+   Draggable like YouTube/TikTok: finger drag, thumb grows, time
+   preview bubble follows the thumb, live seek while dragging. */
+function SeekBar(props: {
+  cur: number; dur: number; scrub: number | null; label: string;
+  onScrub: (r: number | null) => void; onSeek: (r: number) => void;
+  children?: React.ReactNode;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const ratio = props.scrub !== null ? props.scrub : props.dur ? props.cur / props.dur : 0;
+  const shown = props.scrub !== null && props.dur ? props.scrub * props.dur : props.cur;
+  function ratioAt(clientX: number) {
+    const el = trackRef.current; if (!el) return 0;
+    const r = el.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+  }
+  function down(e: React.PointerEvent) {
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDragging(true);
+    const r = ratioAt(e.clientX); props.onScrub(r); props.onSeek(r);
+  }
+  function move(e: React.PointerEvent) {
+    if (!dragging) return;
+    const r = ratioAt(e.clientX); props.onScrub(r); props.onSeek(r);
+  }
+  function up() { setDragging(false); props.onScrub(null); }
+  return (
+    <div className="feed-seek-row ui-fade">
+      {props.children}
+      <span className="seek-time">{fmtTime(shown)}</span>
+      <div ref={trackRef} className={`seek-bar${dragging ? " dragging" : ""}`} role="slider"
+        aria-label={props.label} aria-valuemin={0} aria-valuemax={Math.round(props.dur)}
+        aria-valuenow={Math.round(shown)} tabIndex={0}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          const r = Math.max(0, Math.min(1, ratio + (e.key === "ArrowRight" ? 0.05 : -0.05)));
+          props.onSeek(r);
+        }}>
+        <div className="seek-track"><div className="seek-fill" style={{ width: `${ratio * 100}%` }} /></div>
+        <div className="seek-thumb" style={{ left: `${ratio * 100}%` }} />
+        {dragging && props.dur > 0 && (
+          <div className="seek-preview" style={{ left: `${Math.max(6, Math.min(94, ratio * 100))}%` }}>
+            {fmtTime(shown)} / {fmtTime(props.dur)}
+          </div>
+        )}
+      </div>
+      <span className="seek-time">{fmtTime(props.dur)}</span>
+    </div>
+  );
+}
+
 function VerticalPager(props: {
   active: number; count: number; onChange: (idx: number) => void;
   children: React.ReactNode;
@@ -767,7 +823,7 @@ function VerticalPager(props: {
     props.onChange(Math.max(0, Math.min(props.count - 1, props.active + dir)));
   }
   function onPointerDown(e: React.PointerEvent) {
-    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    if ((e.target as HTMLElement).closest("button, a, input, select, textarea, .seek-bar")) return;
     dragRef.current = { y: e.clientY, t: Date.now(), id: e.pointerId };
   }
   function onPointerMove(e: React.PointerEvent) {
@@ -856,7 +912,7 @@ function HomeFeed(props: {
     const start = tapRef.current;
     tapRef.current = null;
     if (!start) return;
-    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    if ((e.target as HTMLElement).closest("button, a, input, select, textarea, .seek-bar")) return;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
     const dy = e.clientY - start.y;
     if (moved > 12 || Date.now() - start.t > 600) return;
@@ -989,20 +1045,12 @@ function HomeFeed(props: {
                 {title(s, lang)} · {L.episode} {ep}
               </button>
               {idx === active && epData?.videoUrl && (
-                <div className="feed-seek-row ui-fade">
-                  <span className="seek-time">{fmtTime(feedScrub !== null && feedDur ? feedScrub * feedDur : feedCur)}</span>
-                  <input type="range" className="seek" min={0} max={1000} aria-label={L.episode}
-                    value={Math.round((feedScrub !== null ? feedScrub : feedDur ? feedCur / feedDur : 0) * 1000)}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onChange={(e) => {
-                      const ratio = Number(e.target.value) / 1000;
-                      setFeedScrub(ratio);
-                      const v = feedVideoRef.current;
-                      if (v && Number.isFinite(v.duration) && v.duration) { v.currentTime = ratio * v.duration; setFeedCur(v.currentTime); }
-                    }}
-                    onPointerUp={() => setFeedScrub(null)} onPointerCancel={() => setFeedScrub(null)} />
-                  <span className="seek-time">{fmtTime(feedDur)}</span>
-                </div>
+                <SeekBar cur={feedCur} dur={feedDur} scrub={feedScrub} label={L.episode}
+                  onScrub={setFeedScrub}
+                  onSeek={(ratio) => {
+                    const v = feedVideoRef.current;
+                    if (v && Number.isFinite(v.duration) && v.duration) { v.currentTime = ratio * v.duration; setFeedCur(v.currentTime); }
+                  }} />
               )}
               <button type="button" className="watch-now-pill ui-fade" onClick={() => props.onWatch(s, ep)}>
                 {Icon.play(16)} {L.watchNow}
@@ -1402,7 +1450,7 @@ function Player(props: {
   }
   function onPlayerPointerDown(e: React.PointerEvent) {
     tapRef.current = { x: e.clientX, y: e.clientY, t: Date.now(),
-      onControl: !!(e.target as HTMLElement).closest("button, a, input, select, textarea"),
+      onControl: !!(e.target as HTMLElement).closest("button, a, input, select, textarea, .seek-bar"),
       swiped: false };
   }
   // Fire the swipe during the move (not only on release): browsers can
@@ -1518,6 +1566,19 @@ function Player(props: {
                 }} />
             )}
             <div className="shade" />
+            {idx === episode - 1 && src && !videoError && (
+              <SeekBar cur={cur} dur={dur} scrub={scrub} label={L.episode}
+                onScrub={setScrub}
+                onSeek={(ratio) => {
+                  setProgress(ratio);
+                  const v = videoRef.current;
+                  if (!v || !Number.isFinite(v.duration) || !v.duration) return;
+                  v.currentTime = ratio * v.duration; setCur(v.currentTime);
+                }}>
+                <button className="seek-play" aria-label={playingNow ? "Pause" : "Play"}
+                  onClick={togglePlay}>{playingNow ? "❚❚" : Icon.play(16)}</button>
+              </SeekBar>
+            )}
           </section>
           );
         })}
@@ -1574,25 +1635,6 @@ function Player(props: {
         </button>
       </div>
 
-      <div className="player-bottom ui-fade">
-        <div className="seek-row">
-          <button className="seek-play" aria-label={playingNow ? "Pause" : "Play"}
-            onClick={togglePlay}>{playingNow ? "❚❚" : Icon.play(16)}</button>
-          <span className="seek-time">{fmt(scrub !== null && dur ? scrub * dur : cur)}</span>
-          <input type="range" className="seek" min={0} max={1000}
-            value={Math.round((scrub !== null ? scrub : progress) * 1000)}
-            aria-label={L.episode}
-            onChange={(e) => {
-              const ratio = Number(e.target.value) / 1000;
-              setScrub(ratio); setProgress(ratio);
-              const v = videoRef.current;
-              if (!v || !Number.isFinite(v.duration) || !v.duration) return;
-              v.currentTime = ratio * v.duration; setCur(v.currentTime);
-            }}
-            onPointerUp={() => setScrub(null)} onPointerCancel={() => setScrub(null)} />
-          <span className="seek-time">{fmt(dur)}</span>
-        </div>
-      </div>
     </div>
   );
 }
@@ -2103,7 +2145,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 34.0.0 · {L.madeBy}</small>
+          <small>{L.version} 35.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
