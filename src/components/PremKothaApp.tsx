@@ -1301,7 +1301,8 @@ function Player(props: {
   const [videoError, setVideoError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [uiHidden, setUiHidden] = useState(false);
-  const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const tapRef = useRef<{ x: number; y: number; t: number; onControl: boolean; swiped: boolean } | null>(null);
+  const wheelLockRef = useRef(0);
   const lastTapRef = useRef(0);
   const [seekFlash, setSeekFlash] = useState<{ side: "left" | "right"; label: string; key: number } | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -1310,23 +1311,49 @@ function Player(props: {
   const endedRef = useRef(0);
   // Single tap toggles all options (or unmutes first); double tap
   // right side +10s, left side -10s, with a brief indicator.
+  function goEpisode(dir: 1 | -1) {
+    const next = episode + dir;
+    if (next >= 1 && next <= s.episodes.length) props.onEpisode(next);
+  }
   function onPlayerPointerDown(e: React.PointerEvent) {
-    tapRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    tapRef.current = { x: e.clientX, y: e.clientY, t: Date.now(),
+      onControl: !!(e.target as HTMLElement).closest("button, a, input, select, textarea"),
+      swiped: false };
+  }
+  // Fire the swipe during the move (not only on release): browsers can
+  // cancel pointerup, and starting on rail/buttons must not block it.
+  // Only the seek slider is excluded so scrubbing still works.
+  function onPlayerPointerMove(e: React.PointerEvent) {
+    const start = tapRef.current;
+    if (!start || start.swiped) return;
+    if ((e.target as HTMLElement).closest("input")) return;
+    const dy = e.clientY - start.y, dx = e.clientX - start.x;
+    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+      start.swiped = true;
+      goEpisode(dy < 0 ? 1 : -1);
+    }
+  }
+  function onPlayerWheel(e: React.WheelEvent) {
+    if ((e.target as HTMLElement).closest("input")) return;
+    const now = Date.now();
+    if (now - wheelLockRef.current < 700 || Math.abs(e.deltaY) < 30) return;
+    wheelLockRef.current = now;
+    goEpisode(e.deltaY > 0 ? 1 : -1);
   }
   function onPlayerPointerUp(e: React.PointerEvent) {
     const start = tapRef.current;
     tapRef.current = null;
     if (!start) return;
-    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    if (start.swiped) return;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
     const dy = e.clientY - start.y;
-    // Swipe up = next episode of this series, swipe down = previous.
-    // Locked next episode opens the unlock sheet via onEpisode.
-    if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(e.clientX - start.x)) {
-      if (dy < 0 && episode < s.episodes.length) props.onEpisode(episode + 1);
-      else if (dy > 0 && episode > 1) props.onEpisode(episode - 1);
+    // Fallback swipe on release (locked next opens unlock sheet).
+    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(e.clientX - start.x) * 1.2
+        && !(e.target as HTMLElement).closest("input")) {
+      goEpisode(dy < 0 ? 1 : -1);
       return;
     }
+    if (start.onControl) return;
     if (moved > 12 || Date.now() - start.t > 600) return;
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
@@ -1389,7 +1416,7 @@ function Player(props: {
   };
 
   return (
-    <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerUp={onPlayerPointerUp}>
+    <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerMove={onPlayerPointerMove} onPointerUp={onPlayerPointerUp} onPointerCancel={() => { tapRef.current = null; }} onWheel={onPlayerWheel}>
       <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
         {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
       </div>
@@ -1993,7 +2020,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 28.0.0 · {L.madeBy}</small>
+          <small>{L.version} 29.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
