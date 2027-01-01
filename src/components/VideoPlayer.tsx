@@ -111,7 +111,7 @@ export default function VideoPlayer({
       muted={muted}
       loop={loop}
       playsInline
-      preload={autoPlay ? "auto" : "metadata"}
+      preload="metadata"
       onTimeUpdate={(e) => {
         const v = e.currentTarget;
         onTimeUpdate?.(v.currentTime, v.duration || 0);

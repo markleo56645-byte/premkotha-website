@@ -12,6 +12,14 @@ import {
 import type { ContentLang, Lang, Series, Settings } from "@/lib/types";
 const RewardedAd = dynamic(() => import("./RewardedAd"), { ssr: false });
 function fmtTime(sec:number){if(!Number.isFinite(sec)||sec<0)return "0:00";const m=Math.floor(sec/60),ss=Math.floor(sec%60);return `${m}:${String(ss).padStart(2,"0")}`;}
+/** v36: phone-sized Cloudinary poster variants (f_auto/q_auto) instead of
+ *  the full-size original on every card/slide; non-Cloudinary URLs pass
+ *  through untouched. */
+function posterSrc(url: string, width: number): string {
+  if (!url.includes("res.cloudinary.com") || !url.includes("/image/upload/")) return url;
+  if (/\/image\/upload\/(?:[^/]*,)?(?:w_|f_auto|q_auto)/.test(url)) return url;
+  return url.replace("/image/upload/", `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
+}
 
 /** Viewer state as sent by the API (account or guest). */
 export interface ViewerState {
@@ -130,6 +138,7 @@ export default function PremKothaApp() {
       const res = await fetch("/api/catalog", { signal: ctrl.signal, cache: "no-store" });
       if (!res.ok) throw new Error("catalog failed");
       const data = await res.json();
+      try { sessionStorage.setItem("pk-catalog-v36", JSON.stringify({ t: Date.now(), data })); } catch {}
       setAllSeries(data.series ?? []);
       setUser(data.user ?? null);
       setVip(!!data.vip);
@@ -145,10 +154,28 @@ export default function PremKothaApp() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    // v36: instant repeat opens — paint the last catalogue from this tab
+    // session immediately, then refresh from the server in background.
+    try {
+      const raw = sessionStorage.getItem("pk-catalog-v36");
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (cached?.data && Date.now() - cached.t < 10 * 60 * 1000) {
+          setAllSeries(cached.data.series ?? []);
+          setUser(cached.data.user ?? null);
+          setVip(!!cached.data.vip);
+          if (cached.data.settings) setSettings(cached.data.settings);
+          setGoogleEnabled(!!cached.data.googleEnabled);
+          setLoading(false);
+        }
+      }
+    } catch {}
+    load();
+  }, [load]);
   // Splash leaves the DOM after its animation (never blocks taps/a11y).
   useEffect(() => {
-    const t = window.setTimeout(() => setShowSplash(false), 1500);
+    const t = window.setTimeout(() => setShowSplash(false), 800);
     return () => window.clearTimeout(t);
   }, []);
   // Remember content-language choice across visits (UI stays English).
@@ -761,52 +788,75 @@ function InstallBanner({ lang, showToast }: { lang: Lang; showToast: (m: string)
    Draggable like YouTube/TikTok: finger drag, thumb grows, time
    preview bubble follows the thumb, live seek while dragging. */
 function SeekBar(props: {
-  cur: number; dur: number; scrub: number | null; label: string;
-  onScrub: (r: number | null) => void; onSeek: (r: number) => void;
-  children?: React.ReactNode;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  resetKey: string; label: string; children?: React.ReactNode;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
-  const ratio = props.scrub !== null ? props.scrub : props.dur ? props.cur / props.dur : 0;
-  const shown = props.scrub !== null && props.dur ? props.scrub * props.dur : props.cur;
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [cur, setCur] = useState(0);
+  const [dur, setDur] = useState(0);
+  // v36: the seek bar polls the video clock ITSELF (500ms, only when the
+  // displayed second/duration changes) — the whole feed/player no longer
+  // re-renders 4x/second while a video plays.
+  useEffect(() => {
+    setCur(0); setDur(0); setScrub(null);
+    const tick = () => {
+      const v = props.videoRef.current; if (!v) return;
+      const d = Number.isFinite(v.duration) ? v.duration : 0;
+      setDur((prev) => (Math.abs(prev - d) > 0.5 ? d : prev));
+      setCur((prev) => (Math.abs(prev - (v.currentTime || 0)) >= 0.5 ? v.currentTime || 0 : prev));
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.resetKey]);
+  const ratio = scrub !== null ? scrub : dur ? cur / dur : 0;
+  const shown = scrub !== null && dur ? scrub * dur : cur;
   function ratioAt(clientX: number) {
     const el = trackRef.current; if (!el) return 0;
     const r = el.getBoundingClientRect();
     return Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
   }
+  function seekTo(r: number) {
+    const v = props.videoRef.current;
+    if (v && Number.isFinite(v.duration) && v.duration) {
+      v.currentTime = r * v.duration; setCur(v.currentTime);
+    }
+  }
   function down(e: React.PointerEvent) {
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setDragging(true);
-    const r = ratioAt(e.clientX); props.onScrub(r); props.onSeek(r);
+    const r = ratioAt(e.clientX); setScrub(r); seekTo(r);
   }
   function move(e: React.PointerEvent) {
     if (!dragging) return;
-    const r = ratioAt(e.clientX); props.onScrub(r); props.onSeek(r);
+    const r = ratioAt(e.clientX); setScrub(r); seekTo(r);
   }
-  function up() { setDragging(false); props.onScrub(null); }
+  function up() { setDragging(false); setScrub(null); }
   return (
     <div className="feed-seek-row ui-fade">
       {props.children}
       <span className="seek-time">{fmtTime(shown)}</span>
       <div ref={trackRef} className={`seek-bar${dragging ? " dragging" : ""}`} role="slider"
-        aria-label={props.label} aria-valuemin={0} aria-valuemax={Math.round(props.dur)}
+        aria-label={props.label} aria-valuemin={0} aria-valuemax={Math.round(dur)}
         aria-valuenow={Math.round(shown)} tabIndex={0}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-          const r = Math.max(0, Math.min(1, ratio + (e.key === "ArrowRight" ? 0.05 : -0.05)));
-          props.onSeek(r);
+          seekTo(Math.max(0, Math.min(1, ratio + (e.key === "ArrowRight" ? 0.05 : -0.05))));
         }}>
         <div className="seek-track"><div className="seek-fill" style={{ width: `${ratio * 100}%` }} /></div>
         <div className="seek-thumb" style={{ left: `${ratio * 100}%` }} />
-        {dragging && props.dur > 0 && (
+        {dragging && dur > 0 && (
           <div className="seek-preview" style={{ left: `${Math.max(6, Math.min(94, ratio * 100))}%` }}>
-            {fmtTime(shown)} / {fmtTime(props.dur)}
+            {fmtTime(shown)} / {fmtTime(dur)}
           </div>
         )}
       </div>
-      <span className="seek-time">{fmtTime(props.dur)}</span>
+      <span className="seek-time">{fmtTime(dur)}</span>
     </div>
   );
 }
@@ -815,12 +865,22 @@ function VerticalPager(props: {
   active: number; count: number; onChange: (idx: number) => void;
   children: React.ReactNode;
 }) {
-  const [dragY, setDragY] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  // v36: drag moves the track by direct DOM transform — no React state
+  // per pointermove, so swiping never re-renders the slide list.
+  const trackRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ y: number; t: number; id: number } | null>(null);
   const wheelLockRef = useRef(0);
+  const activeRef = useRef(props.active);
+  activeRef.current = props.active;
+  const countRef = useRef(props.count);
+  countRef.current = props.count;
+  function apply(dragY: number) {
+    const el = trackRef.current; if (!el) return;
+    el.style.transform = `translateY(calc(${-activeRef.current * 100}% + ${dragY}px))`;
+  }
+  useEffect(() => { apply(0); }, [props.active]); // eslint-disable-line react-hooks/exhaustive-deps
   function go(dir: number) {
-    props.onChange(Math.max(0, Math.min(props.count - 1, props.active + dir)));
+    props.onChange(Math.max(0, Math.min(countRef.current - 1, activeRef.current + dir)));
   }
   function onPointerDown(e: React.PointerEvent) {
     if ((e.target as HTMLElement).closest("button, a, input, select, textarea, .seek-bar")) return;
@@ -829,9 +889,9 @@ function VerticalPager(props: {
   function onPointerMove(e: React.PointerEvent) {
     const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
     let dy = e.clientY - d.y;
-    if ((props.active === 0 && dy > 0) || (props.active >= props.count - 1 && dy < 0)) dy *= 0.35;
-    if (Math.abs(dy) > 4) setDragging(true);
-    setDragY(dy);
+    if ((activeRef.current === 0 && dy > 0) || (activeRef.current >= countRef.current - 1 && dy < 0)) dy *= 0.35;
+    if (Math.abs(dy) > 4) trackRef.current?.classList.add("dragging");
+    apply(dy);
   }
   function endDrag(e: React.PointerEvent) {
     const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
@@ -839,7 +899,8 @@ function VerticalPager(props: {
     const dy = e.clientY - d.y;
     const dt = Math.max(1, Date.now() - d.t);
     const velocity = Math.abs(dy) / dt;
-    setDragging(false); setDragY(0);
+    trackRef.current?.classList.remove("dragging");
+    apply(0);
     if (Math.abs(dy) > 60 || (Math.abs(dy) > 30 && velocity > 0.5)) go(dy < 0 ? 1 : -1);
   }
   function onWheel(e: React.WheelEvent) {
@@ -851,8 +912,7 @@ function VerticalPager(props: {
   return (
     <div className="feed" onPointerDown={onPointerDown} onPointerMove={onPointerMove}
       onPointerUp={endDrag} onPointerCancel={endDrag} onWheel={onWheel}>
-      <div className={`feed-track${dragging ? " dragging" : ""}`}
-        style={{ transform: `translateY(calc(${-props.active * 100}% + ${dragY}px))` }}>
+      <div ref={trackRef} className="feed-track">
         {props.children}
       </div>
     </div>
@@ -881,22 +941,9 @@ function HomeFeed(props: {
   // then first tap / sound button unmutes (user gesture allows sound).
   const [feedMuted, setFeedMuted] = useState(false);
   const feedVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [feedCur, setFeedCur] = useState(0);
-  const [feedDur, setFeedDur] = useState(0);
-  const [feedScrub, setFeedScrub] = useState<number | null>(null);
   const feedLastTapRef = useRef(0);
   const feedTapTimerRef = useRef<number | null>(null);
   const [feedFlash, setFeedFlash] = useState<{side:"left"|"right";label:string;key:number}|null>(null);
-  // Poll active feed video so seek bar/time always move (timeupdate alone can stall).
-  useEffect(() => {
-    setFeedCur(0); setFeedDur(0); setFeedScrub(null);
-    const id = window.setInterval(() => {
-      const v = feedVideoRef.current; if (!v) return;
-      if (Number.isFinite(v.duration) && v.duration) setFeedDur(v.duration);
-      setFeedCur(v.currentTime || 0);
-    }, 250);
-    return () => window.clearInterval(id);
-  }, [active]);
   useEffect(() => () => { if (feedTapTimerRef.current) window.clearTimeout(feedTapTimerRef.current); }, []);
   function setFeedSound(m: boolean) {
     setFeedMuted(m);
@@ -925,7 +972,6 @@ function HomeFeed(props: {
       const v = feedVideoRef.current;
       if (v && Number.isFinite(v.duration) && v.duration) {
         v.currentTime = right ? Math.min(v.duration, v.currentTime + 10) : Math.max(0, v.currentTime - 10);
-        setFeedCur(v.currentTime);
         setFeedFlash({ side: right ? "right" : "left", label: right ? "+10s" : "-10s", key: now });
         window.setTimeout(() => setFeedFlash(null), 650);
       }
@@ -1000,7 +1046,7 @@ function HomeFeed(props: {
           return (
             <section className="slide" key={`${s.id}:${ep}`} data-idx={idx} onPointerDown={onSlidePointerDown} onPointerUp={onSlidePointerUp}>
               <div className="poster-fill" style={{ background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+                {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
               </div>
               {idx === active && epData?.videoUrl && (
                 <VideoPlayer src={epData.videoUrl} muted={feedMuted} loop autoPlay videoRef={feedVideoRef}
@@ -1045,12 +1091,7 @@ function HomeFeed(props: {
                 {title(s, lang)} · {L.episode} {ep}
               </button>
               {idx === active && epData?.videoUrl && (
-                <SeekBar cur={feedCur} dur={feedDur} scrub={feedScrub} label={L.episode}
-                  onScrub={setFeedScrub}
-                  onSeek={(ratio) => {
-                    const v = feedVideoRef.current;
-                    if (v && Number.isFinite(v.duration) && v.duration) { v.currentTime = ratio * v.duration; setFeedCur(v.currentTime); }
-                  }} />
+                <SeekBar videoRef={feedVideoRef} resetKey={`${s.id}:${ep}`} label={L.episode} />
               )}
               <button type="button" className="watch-now-pill ui-fade" onClick={() => props.onWatch(s, ep)}>
                 {Icon.play(16)} {L.watchNow}
@@ -1085,7 +1126,7 @@ function PosterCard({ s, lang, L, rank, viewsOverride, onClick }: {
   return (
     <button type="button" className="poster-card" onClick={onClick} aria-label={title(s, lang)}>
       <div className="poster" style={{ background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+        {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
         <div className="poster-shade" />
         {rank !== undefined && <span className="rank rank-v10">{rank}</span>}
         <span className="poster-views">{Icon.eye(12)} {fmtViews(viewsOverride ?? s.viewCount)}</span>
@@ -1122,7 +1163,7 @@ function BannerCarousel(props: {
         {items.map((s) => (
           <div key={s.id} className="banner banner-v10" style={{ background: s.posterGradient }}
             onClick={() => props.onOpenSheet(s)}>
-            {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} decoding="async" />}
+            {s.posterUrl && <img className="banner-img" src={posterSrc(s.posterUrl, 720)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
             <div className="banner-shade" />
             <span className="banner-views">{Icon.eye(13)} {fmtViews(s.viewCount)}</span>
             <div className="b-title">{title(s, lang)}</div>
@@ -1318,7 +1359,7 @@ function SeriesSheet(props: {
         <button className="sheet-close" onClick={props.onClose} aria-label={L.close}>×</button>
         <div className="sheet-head">
           <div className="poster" style={{ background: s.posterGradient }}>
-            {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+            {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
             <div className="poster-shade" />
             <div className="p-title">{title(s, lang)}</div>
           </div>
@@ -1427,10 +1468,6 @@ function Player(props: {
   const ep = s.episodes[episode - 1];
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playingNow, setPlayingNow] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [scrub, setScrub] = useState<number | null>(null);
-  const [cur, setCur] = useState(0);
-  const [dur, setDur] = useState(0);
   const [muted, setMuted] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -1477,7 +1514,6 @@ function Player(props: {
         v.currentTime = right
           ? Math.min(v.duration, v.currentTime + 10)
           : Math.max(0, v.currentTime - 10);
-        setCur(v.currentTime); if (v.duration) setProgress(v.currentTime / v.duration);
         setSeekFlash({ side: right ? "right" : "left", label: right ? "+10s" : "-10s", key: now });
         if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
         flashTimerRef.current = window.setTimeout(() => setSeekFlash(null), 650);
@@ -1503,7 +1539,7 @@ function Player(props: {
   const [src, setSrc] = useState(ep?.videoUrl ?? "");
   useEffect(() => {
     setSrc(ep?.videoUrl ?? "");
-    setProgress(0); setCur(0); setDur(0); setScrub(null); lastTimeRef.current = -1; setVideoError(false);
+    lastTimeRef.current = -1; setVideoError(false);
     if (ep && !ep.videoUrl) {
       fetch("/api/unlock", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -1515,17 +1551,6 @@ function Player(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.id, episode, retryKey]);
 
-  // Poll video clock: guarantees seek bar/time move even if
-  // timeupdate stalls or is throttled (Mark: bar stuck).
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const v = videoRef.current; if (!v) return;
-      const d = Number.isFinite(v.duration) ? v.duration : 0;
-      if (d) { setDur(d); setProgress(v.currentTime / d); }
-      setCur(v.currentTime || 0);
-    }, 250);
-    return () => window.clearInterval(id);
-  }, [src, episode]);
   function togglePlay() {
     const v = videoRef.current;
     if (!v || videoError) return;
@@ -1549,7 +1574,7 @@ function Player(props: {
           <section className="slide" key={epData.n} aria-hidden={idx !== episode - 1}>
             {(
               <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt="" width={720} height={960} loading="lazy" decoding="async" />}
+                {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt="" width={720} height={960} loading="lazy" decoding="async" />}
               </div>
             )}
             {idx === episode - 1 && src && !videoError && (
@@ -1558,7 +1583,6 @@ function Player(props: {
                 onPlay={() => setPlayingNow(true)}
                 onPause={() => setPlayingNow(false)}
                 onError={() => setVideoError(true)}
-                onTimeUpdate={(c, d) => { setCur(c); if (d) { setDur(d); setProgress(c / d); } }}
                 onEnded={() => {
                   if (endedRef.current === episode) return;
                   endedRef.current = episode;
@@ -1567,14 +1591,7 @@ function Player(props: {
             )}
             <div className="shade" />
             {idx === episode - 1 && src && !videoError && (
-              <SeekBar cur={cur} dur={dur} scrub={scrub} label={L.episode}
-                onScrub={setScrub}
-                onSeek={(ratio) => {
-                  setProgress(ratio);
-                  const v = videoRef.current;
-                  if (!v || !Number.isFinite(v.duration) || !v.duration) return;
-                  v.currentTime = ratio * v.duration; setCur(v.currentTime);
-                }}>
+              <SeekBar videoRef={videoRef} resetKey={`${s.id}:${episode}:${src}`} label={L.episode}>
                 <button className="seek-play" aria-label={playingNow ? "Pause" : "Play"}
                   onClick={togglePlay}>{playingNow ? "❚❚" : Icon.play(16)}</button>
               </SeekBar>
@@ -1931,7 +1948,7 @@ function MyShows(props: {
       onClick={() => (done ? props.onOpenSheet(s) : props.onWatch(s, ep))}
       aria-label={title(s, lang)}>
       <div className="poster" style={{ background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+        {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
         <div className="poster-shade" />
         {done
           ? <span className="badge vip">{L.finishedBadge}</span>
@@ -2145,7 +2162,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 35.0.0 · {L.madeBy}</small>
+          <small>{L.version} 36.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
