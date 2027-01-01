@@ -315,6 +315,11 @@ export default function PremKothaApp() {
     }).catch(() => {});
   }, []);
 
+  // v39: switching tabs closes the main player too, so its audio
+  // (and the For You feed's, which unmounts) can never keep playing
+  // under another tab. Only one video is ever audible.
+  function goTab(t: Tab) { setPlaying(null); setTab(t); }
+
   async function openEpisode(s: ApiSeries, ep: number) {
     if (isLocked(s, ep)) {
       // Auto-unlock (Profile toggle, default off): spend coins without
@@ -362,7 +367,7 @@ export default function PremKothaApp() {
     } catch { showToast(L.loadError); return; }
     if (!res.ok) {
       showToast(data.error === "not_enough_coins" ? L.notEnoughCoins : "Error");
-      if (data.error === "not_enough_coins") { setUnlockTarget(null); setTab("rewards"); }
+      if (data.error === "not_enough_coins") { setUnlockTarget(null); goTab("rewards"); }
       return;
     }
     setUser((u) => (u ? { ...u, coins: data.coins, unlocked: data.unlocked } : u));
@@ -439,7 +444,8 @@ export default function PremKothaApp() {
           <HomeFeed
             series={feedSeries} lang={lang} L={L} user={user}
             feedMode={feedMode} setFeedMode={setFeedMode}
-            onRewards={() => setTab("rewards")}
+            onRewards={() => goTab("rewards")}
+            suspended={!!playing}
             onSearch={() => setSearchOpen(true)}
             onNotifications={() => setNotifOpen(true)}
             notifDot={!!user && user.lastCheckin !== todayDhakaClient()}
@@ -460,7 +466,7 @@ export default function PremKothaApp() {
               notifDot={!!user && user.lastCheckin !== todayDhakaClient()}
               onSearch={() => setSearchOpen(true)}
               onNotifications={() => setNotifOpen(true)}
-              onCoins={() => setTab("rewards")} />
+              onCoins={() => goTab("rewards")} />
             <div className="screen">
               {tab === "discover" && (
                 <Discover series={catalogue} lang={lang} L={L}
@@ -475,7 +481,7 @@ export default function PremKothaApp() {
               {tab === "rewards" && user && (
                 <Rewards lang={lang} L={L} user={user} vip={vip} settings={settings}
                   initialPack={payPack} tab={rewardsTab} setTab={setRewardsTab}
-                  onDiscover={() => setTab("discover")}
+                  onDiscover={() => goTab("discover")}
                   onUser={setUser} showToast={showToast} />
               )}
               {tab === "myshows" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
@@ -486,7 +492,7 @@ export default function PremKothaApp() {
                   tab={myShowsTab} setTab={setMyShowsTab}
                   onOpenSheet={setSheetSeries}
                   onWatch={(s, ep) => openEpisode(s, ep)}
-                  onDiscover={() => setTab("discover")} />
+                  onDiscover={() => goTab("discover")} />
               )}
               {tab === "profile" && !user && <div className="page"><div className="empty-state">{L.loadError}</div></div>}
               {tab === "profile" && user && (
@@ -494,7 +500,7 @@ export default function PremKothaApp() {
                   user={user} vip={vip} showToast={showToast}
                   onLogin={() => setAuthOpen(true)}
                   onNotifications={() => setNotifOpen(true)}
-                  onBuyCoins={() => { setRewardsTab("wallet"); setTab("rewards"); }}
+                  onBuyCoins={() => { setRewardsTab("wallet"); goTab("rewards"); }}
                   onUser={(u, v) => { setUser(u); setVip(v); }} />
               )}
             </div>
@@ -502,11 +508,11 @@ export default function PremKothaApp() {
         )}
 
         <nav className={`tabs tabs-5${tab === "foryou" && feedUiHidden && !playing ? " tabs-ui-hidden" : ""}`} aria-label="PremKotha" aria-hidden={tab === "foryou" && feedUiHidden && !playing}>
-          <button aria-current={tab === "discover" ? "page" : undefined} className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>{Icon.compass}{L.discover}</button>
-          <button aria-current={tab === "foryou" ? "page" : undefined} className={tab === "foryou" ? "active" : ""} onClick={() => setTab("foryou")}>{Icon.playCircle}{L.forYou}</button>
-          <button aria-current={tab === "rewards" ? "page" : undefined} className={tab === "rewards" ? "active" : ""} onClick={() => setTab("rewards")}>{Icon.gift}{L.rewards}</button>
-          <button aria-current={tab === "myshows" ? "page" : undefined} className={tab === "myshows" ? "active" : ""} onClick={() => setTab("myshows")}>{Icon.shows}{L.myShows}</button>
-          <button aria-current={tab === "profile" ? "page" : undefined} className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}>{Icon.user}{L.profile}</button>
+          <button aria-current={tab === "discover" ? "page" : undefined} className={tab === "discover" ? "active" : ""} onClick={() => goTab("discover")}>{Icon.compass}{L.discover}</button>
+          <button aria-current={tab === "foryou" ? "page" : undefined} className={tab === "foryou" ? "active" : ""} onClick={() => goTab("foryou")}>{Icon.playCircle}{L.forYou}</button>
+          <button aria-current={tab === "rewards" ? "page" : undefined} className={tab === "rewards" ? "active" : ""} onClick={() => goTab("rewards")}>{Icon.gift}{L.rewards}</button>
+          <button aria-current={tab === "myshows" ? "page" : undefined} className={tab === "myshows" ? "active" : ""} onClick={() => goTab("myshows")}>{Icon.shows}{L.myShows}</button>
+          <button aria-current={tab === "profile" ? "page" : undefined} className={tab === "profile" ? "active" : ""} onClick={() => goTab("profile")}>{Icon.user}{L.profile}</button>
         </nav>
 
         {sheetSeries && (
@@ -946,6 +952,9 @@ function HomeFeed(props: {
   showToast: (m: string) => void;
   isLocked: (s: ApiSeries, ep: number) => boolean;
   uiHidden: boolean; setUiHidden: (h: boolean) => void;
+  // v39: true while the main series player is open over the feed —
+  // every feed video pauses so only the player's sound is heard.
+  suspended: boolean;
   contentPref: ContentPref; catalogueEmpty: boolean; onShowAll: () => void;
 }) {
   const { series, lang, L, user } = props;
@@ -959,11 +968,22 @@ function HomeFeed(props: {
   // then first tap / sound button unmutes (user gesture allows sound).
   const [feedMuted, setFeedMuted] = useState(false);
   const feedVideoRef = useRef<HTMLVideoElement | null>(null);
+  const feedWrapRef = useRef<HTMLDivElement | null>(null);
+  // v39: main player opened over For You -> pause ALL feed videos in
+  // the window (not only the active slide). Resume of the active
+  // slide is handled by VideoPlayer's paused prop when the player
+  // closes, keeping the previous sound state.
+  useEffect(() => {
+    if (!props.suspended) return;
+    feedWrapRef.current?.querySelectorAll("video").forEach((v) => v.pause());
+    feedVideoRef.current?.pause();
+  }, [props.suspended]);
   const feedLastTapRef = useRef(0);
   const feedTapTimerRef = useRef<number | null>(null);
   const [feedFlash, setFeedFlash] = useState<{side:"left"|"right";label:string;key:number}|null>(null);
   useEffect(() => () => { if (feedTapTimerRef.current) window.clearTimeout(feedTapTimerRef.current); }, []);
   function setFeedSound(m: boolean) {
+    if (props.suspended) return;
     setFeedMuted(m);
     const v = feedVideoRef.current;
     if (v) { v.muted = m; v.volume = 1; if (!m) v.play().catch(() => {}); }
@@ -1047,7 +1067,7 @@ function HomeFeed(props: {
   const feedEnd = Math.min(visibleSlides.length, active + 3);
 
   return (
-    <div className={`feed-wrap${uiHidden ? " ui-hidden" : ""}`} style={{ position: "relative", flex: 1, overflow: "hidden" }}>
+    <div ref={feedWrapRef} className={`feed-wrap${uiHidden ? " ui-hidden" : ""}`} style={{ position: "relative", flex: 1, overflow: "hidden" }}>
       <div className="feed-top feed-top-v10 ui-fade">
         <span />
         <span className="feed-actions">
@@ -1075,7 +1095,7 @@ function HomeFeed(props: {
                 {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} srcSet={posterSrcSet(s.posterUrl, [360, 540])} sizes="(max-width: 600px) 100vw, 430px" alt={title(s, lang)} width={540} height={720} loading="lazy" decoding="async" />}
               </div>
               {idx === active && epData?.videoUrl && (
-                <VideoPlayer src={epData.videoUrl} muted={feedMuted} loop autoPlay videoRef={feedVideoRef}
+                <VideoPlayer src={epData.videoUrl} muted={feedMuted} loop autoPlay paused={props.suspended} videoRef={feedVideoRef}
                   onAutoplayMuted={() => setFeedMuted(true)} />
               )}
               <div className="shade" />
@@ -2228,7 +2248,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 38.0.0 · {L.madeBy}</small>
+          <small>{L.version} 39.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>

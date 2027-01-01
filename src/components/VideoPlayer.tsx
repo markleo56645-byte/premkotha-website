@@ -11,6 +11,9 @@ export default function VideoPlayer({
   // mount a player without autoplay fetch nothing until played.
   src,
   autoPlay = false,
+  // v39: suspended by parent (e.g. For You feed under the main series
+  // player) — pause now, resume on unsuspend if autoPlay.
+  paused = false,
   muted = false,
   loop = false,
   className,
@@ -24,6 +27,7 @@ export default function VideoPlayer({
 }: {
   src: string;
   autoPlay?: boolean;
+  paused?: boolean;
   muted?: boolean;
   loop?: boolean;
   className?: string;
@@ -37,6 +41,8 @@ export default function VideoPlayer({
 }) {
   const innerRef = useRef<HTMLVideoElement | null>(null);
   const ref = videoRef ?? innerRef;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   useEffect(() => {
     const video = ref.current;
@@ -49,7 +55,7 @@ export default function VideoPlayer({
     let wasPlaying = false;
     const onVisibility = () => {
       if (document.hidden) { wasPlaying = !video.paused; video.pause(); }
-      else if (wasPlaying && autoPlay) video.play().catch(() => {});
+      else if (wasPlaying && autoPlay && !pausedRef.current) video.play().catch(() => {});
     };
     document.addEventListener("visibilitychange", onVisibility);
     if (src.includes(".m3u8")) {
@@ -85,7 +91,7 @@ export default function VideoPlayer({
       video.src = src;
     }
     video.muted = muted; video.volume = 1;
-    if (autoPlay) video.play().catch(() => {
+    if (autoPlay && !pausedRef.current) video.play().catch(() => {
       // Browsers block autoplay with sound: start muted so picture
       // plays, tell parent so its sound button shows muted state;
       // one tap on it unmutes (user gesture allows sound).
@@ -93,6 +99,9 @@ export default function VideoPlayer({
     });
     return () => {
       cancelled = true;
+      // v39: explicit pause on unmount/slide change so audio can
+      // never outlive the component (tab change, player close).
+      video.pause();
       document.removeEventListener("visibilitychange", onVisibility);
       hls?.destroy();
       video.removeAttribute("src");
@@ -105,6 +114,17 @@ export default function VideoPlayer({
     const v = ref.current; if (!v) return;
     v.muted = muted; if (!muted) v.volume = 1;
   }, [muted]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // v39: parent suspends this video (main series player opened over
+  // the For You feed) -> pause immediately; unsuspend -> resume with
+  // the same muted state, muted-autoplay fallback included.
+  useEffect(() => {
+    const v = ref.current; if (!v) return;
+    if (paused) { v.pause(); return; }
+    if (autoPlay) v.play().catch(() => {
+      if (!v.muted) { v.muted = true; onAutoplayMuted?.(); v.play().catch(() => {}); }
+    });
+  }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <video
