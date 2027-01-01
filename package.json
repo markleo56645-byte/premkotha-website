@@ -6,7 +6,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
-  "description": "PremKotha (প্রেমকথা) — short drama website by Byte Dynamics. Next.js + Node.js, HLS-ready player, coin/VIP unlocks, admin panel.",
+  "description": "PremKotha (\u09aa\u09cd\u09b0\u09c7\u09ae\u0995\u09a5\u09be) \u2014 short drama website by Byte Dynamics. Next.js + Node.js, HLS-ready player, coin/VIP unlocks, admin panel.",
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/pg": "^8.23.1",
@@ -25,5 +25,5 @@
     "lint": "next lint",
     "start": "next start -p ${PORT:-3000}"
   },
-  "version": "39.0.0"
+  "version": "40.0.0"
 }
