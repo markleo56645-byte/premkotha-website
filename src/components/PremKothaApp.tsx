@@ -483,6 +483,10 @@ export default function PremKothaApp() {
         {playing && (
           <Player series={playing.series} episode={playing.episode} lang={lang} L={L}
             isLocked={isLocked}
+            user={user} showToast={showToast}
+            onToggleSave={(id) => toggle("toggleSave", id)}
+            onToggleLike={(id) => toggle("toggleLike", id)}
+            onComment={setCommentSeries}
             onClose={() => setPlaying(null)}
             onEpisode={(ep) => openEpisode(playing.series, ep)}
             onOpenSheet={() => setSheetSeries(playing.series)} />
@@ -767,6 +771,15 @@ function HomeFeed(props: {
   const [active, setActive] = useState(0);
   const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const uiHidden = props.uiHidden;
+  // For You sound: try with sound, browser may force muted autoplay;
+  // then first tap / sound button unmutes (user gesture allows sound).
+  const [feedMuted, setFeedMuted] = useState(false);
+  const feedVideoRef = useRef<HTMLVideoElement | null>(null);
+  function setFeedSound(m: boolean) {
+    setFeedMuted(m);
+    const v = feedVideoRef.current;
+    if (v) { v.muted = m; v.volume = 1; if (!m) v.play().catch(() => {}); }
+  }
   // Tap on the video (not a button, not a swipe) toggles every overlay:
   // first tap -> only the full-screen video, next tap -> options return.
   function onSlidePointerDown(e: React.PointerEvent) {
@@ -779,6 +792,7 @@ function HomeFeed(props: {
     if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
     if (moved > 12 || Date.now() - start.t > 600) return;
+    if (feedMuted) { setFeedSound(false); props.setUiHidden(false); return; }
     props.setUiHidden(!uiHidden);
   }
 
@@ -871,11 +885,16 @@ function HomeFeed(props: {
                 {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
               </div>
               {idx === active && epData?.videoUrl && (
-                <VideoPlayer src={epData.videoUrl} muted loop autoPlay />
+                <VideoPlayer src={epData.videoUrl} muted={feedMuted} loop autoPlay videoRef={feedVideoRef}
+                  onAutoplayMuted={() => setFeedMuted(true)} />
               )}
               <div className="shade" />
 
               <div className="rail rail-v10 ui-fade">
+                <button aria-label={feedMuted ? L.soundOn : L.soundOff} aria-pressed={feedMuted}
+                  onClick={() => setFeedSound(!feedMuted)}>
+                  <span className="ic">{Icon.volume(feedMuted)}</span>
+                </button>
                 <button className={liked ? "on" : ""} aria-pressed={!!liked} aria-label={L.like}
                   onClick={() => props.onToggleLike(s.id)}>
                   <span className="ic">{Icon.heart(!!liked)}</span>{fmtViews(s.likeCount)}
@@ -1265,6 +1284,9 @@ function Player(props: {
   series: ApiSeries; episode: number; lang: Lang;
   L: ReturnType<typeof strings>;
   isLocked: (s: ApiSeries, ep: number) => boolean;
+  user: UserState | null; showToast: (m: string) => void;
+  onToggleSave: (id: string) => void; onToggleLike: (id: string) => void;
+  onComment: (s: ApiSeries) => void;
   onClose: () => void; onEpisode: (ep: number) => void; onOpenSheet: () => void;
 }) {
   const { series: s, episode, lang, L } = props;
@@ -1280,9 +1302,12 @@ function Player(props: {
   const [uiHidden, setUiHidden] = useState(false);
   const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const lastTapRef = useRef(0);
+  const [seekFlash, setSeekFlash] = useState<{ side: "left" | "right"; label: string; key: number } | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
   const uiTimerRef = useRef<number | null>(null);
   const lastTimeRef = useRef(-1);
-  // Single tap toggles all options; double tap play/pause. Error stays visible.
+  // Single tap toggles all options (or unmutes first); double tap
+  // right side +10s, left side -10s, with a brief indicator.
   function onPlayerPointerDown(e: React.PointerEvent) {
     tapRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
   }
@@ -1297,14 +1322,33 @@ function Player(props: {
     if (now - lastTapRef.current < 300) {
       lastTapRef.current = 0;
       if (uiTimerRef.current) window.clearTimeout(uiTimerRef.current);
-      togglePlay();
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const right = e.clientX > rect.left + rect.width / 2;
+      const v = videoRef.current;
+      if (v && Number.isFinite(v.duration)) {
+        v.currentTime = right
+          ? Math.min(v.duration, v.currentTime + 10)
+          : Math.max(0, v.currentTime - 10);
+        setSeekFlash({ side: right ? "right" : "left", label: right ? "+10s" : "-10s", key: now });
+        if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = window.setTimeout(() => setSeekFlash(null), 650);
+      }
       return;
     }
     lastTapRef.current = now;
     if (uiTimerRef.current) window.clearTimeout(uiTimerRef.current);
-    uiTimerRef.current = window.setTimeout(() => setUiHidden((h) => !h), 280);
+    uiTimerRef.current = window.setTimeout(() => {
+      if (muted) {
+        const v = videoRef.current;
+        setMuted(false); setUiHidden(false);
+        if (v) { v.muted = false; v.volume = 1; v.play().catch(() => {}); }
+      } else setUiHidden((h) => !h);
+    }, 280);
   }
-  useEffect(() => () => { if (uiTimerRef.current) window.clearTimeout(uiTimerRef.current); }, []);
+  useEffect(() => () => {
+    if (uiTimerRef.current) window.clearTimeout(uiTimerRef.current);
+    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+  }, []);
 
   // Locked episodes never receive a video URL from the API; fetch via unlock API.
   const [src, setSrc] = useState(ep?.videoUrl ?? "");
@@ -1375,12 +1419,47 @@ function Player(props: {
               {L.retry}
             </button>
           </div>
-        ) : !playingNow && !uiHidden && <div className="play-big ui-fade">{Icon.play(32)}</div>}
+        ) : !playingNow && !uiHidden && (
+          <button className="play-big ui-fade" aria-label="Play" onClick={togglePlay}>{Icon.play(32)}</button>
+        )}
       </div>
 
 
+      {seekFlash && (
+        <div key={seekFlash.key} className={`seek-flash seek-flash-${seekFlash.side}`} aria-hidden>
+          <span>{seekFlash.side === "right" ? "»" : "«"}</span>{seekFlash.label}
+        </div>
+      )}
+      <div className="rail rail-v10 player-rail ui-fade">
+        <button className={props.user?.likedSeries.includes(s.id) ? "on" : ""}
+          aria-pressed={!!props.user?.likedSeries.includes(s.id)} aria-label={L.like}
+          onClick={() => props.onToggleLike(s.id)}>
+          <span className="ic">{Icon.heart(!!props.user?.likedSeries.includes(s.id))}</span>{fmtViews(s.likeCount)}
+        </button>
+        <button onClick={() => props.onComment(s)} aria-label={L.comment}>
+          <span className="ic">{Icon.comment}</span>
+        </button>
+        <button onClick={props.onOpenSheet} aria-label={L.list}>
+          <span className="ic">{Icon.list}</span>
+        </button>
+        <button className={props.user?.savedSeries.includes(s.id) ? "on" : ""}
+          aria-pressed={!!props.user?.savedSeries.includes(s.id)} aria-label={L.save}
+          onClick={() => props.onToggleSave(s.id)}>
+          <span className="ic">{Icon.bookmark(!!props.user?.savedSeries.includes(s.id))}</span>{fmtViews(s.saveCount)}
+        </button>
+        <button onClick={() => {
+          const url = `${window.location.origin}/series/${s.id}`;
+          if (navigator.share) navigator.share({ title: title(s, lang), url }).catch(() => {});
+          else { navigator.clipboard?.writeText(url).catch(() => {}); props.showToast(L.linkCopied); }
+        }} aria-label={L.share}>
+          <span className="ic">{Icon.share}</span>
+        </button>
+      </div>
+
       <div className="player-bottom ui-fade">
         <div className="seek-row">
+          <button className="seek-play" aria-label={playingNow ? "Pause" : "Play"}
+            onClick={togglePlay}>{playingNow ? "❚❚" : Icon.play(16)}</button>
           <span className="seek-time">{fmt(cur)}</span>
           <input type="range" className="seek" min={0} max={1000}
             value={Math.round(progress * 1000)}
@@ -1391,19 +1470,6 @@ function Player(props: {
               v.currentTime = (Number(e.target.value) / 1000) * v.duration;
             }} />
           <span className="seek-time">{fmt(dur)}</span>
-        </div>
-        <div className="player-actions">
-          <button className="pill-btn icon-only" aria-label="Back 10 seconds"
-            onClick={() => { const v = videoRef.current; if (v) v.currentTime = Math.max(0, v.currentTime - 10); }}>↺10</button>
-          <button className="pill-btn icon-only" aria-label={playingNow ? "Pause" : "Play"}
-            onClick={togglePlay}>{playingNow ? "❚❚" : Icon.play(18)}</button>
-          <button className="pill-btn icon-only" aria-label="Forward 10 seconds"
-            onClick={() => { const v = videoRef.current; if (v && Number.isFinite(v.duration)) v.currentTime = Math.min(v.duration, v.currentTime + 10); }}>10↻</button>
-          <button className="pill-btn icon-only" disabled={episode <= 1} aria-label={L.prevEpisode}
-            onClick={() => props.onEpisode(episode - 1)}>‹</button>
-          <button className="pill-btn icon-only" onClick={props.onOpenSheet} aria-label={L.episodes}>{Icon.list}</button>
-          <button className="pill-btn icon-only" disabled={episode >= s.episodes.length} aria-label={L.nextEpisode}
-            onClick={() => props.onEpisode(episode + 1)}>›</button>
         </div>
       </div>
     </div>
@@ -1916,7 +1982,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 26.0.0 · {L.madeBy}</small>
+          <small>{L.version} 27.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
