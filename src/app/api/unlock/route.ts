@@ -45,7 +45,14 @@ export async function POST(req: Request) {
       // Rewarded ad completed on the client (AdSense H5 rewarded when
       // configured; see components/RewardedAd.tsx). Web ads have no
       // server-side verification callback like AdMob SSV in the app.
-      st.unlocked.push(key);
+      // One rewarded ad unlocks 3 episodes: this one and the next two
+      // (v23, Mark's rule; first free episodes unchanged).
+      for (let n = ep.n; n <= ep.n + 2; n++) {
+        if (series.episodes.some((e) => e.n === n)) {
+          const k = episodeKey(series.id, n);
+          if (!st.unlocked.includes(k)) st.unlocked.push(k);
+        }
+      }
     } else if (method === "vip") {
       return NextResponse.json({ error: "vip_required" }, { status: 402 });
     } else {
