@@ -1311,6 +1311,7 @@ function Player(props: {
       </div>
       {src && !videoError && (
         <VideoPlayer key={`${src}-${retryKey}`} src={src} autoPlay muted={muted} videoRef={videoRef}
+          onAutoplayMuted={() => setMuted(true)}
           onPlay={() => setPlayingNow(true)}
           onPause={() => setPlayingNow(false)}
           onError={() => setVideoError(true)}
@@ -1333,7 +1334,7 @@ function Player(props: {
         <button className="icon-btn" onClick={props.onClose} aria-label={L.back}>{Icon.back}</button>
         <button className="icon-btn" style={{ marginLeft: "auto" }}
           aria-label={muted ? L.soundOn : L.soundOff}
-          onClick={() => setMuted(!muted)}>{Icon.volume(muted)}</button>
+          onClick={() => { const v = videoRef.current; const next = !muted; setMuted(next); if (v) { v.muted = next; v.volume = 1; if (!next) v.play().catch(() => {}); } }}>{Icon.volume(muted)}</button>
       </div>
 
       <div className="player-mid">
@@ -1350,6 +1351,7 @@ function Player(props: {
 
       <div className="player-bottom ui-fade">
         <div className="seek-row">
+          <span className="seek-time">{fmt(cur)}</span>
           <input type="range" className="seek" min={0} max={1000}
             value={Math.round(progress * 1000)}
             aria-label={L.episode}
@@ -1358,8 +1360,15 @@ function Player(props: {
               if (!v || !Number.isFinite(v.duration) || !v.duration) return;
               v.currentTime = (Number(e.target.value) / 1000) * v.duration;
             }} />
+          <span className="seek-time">{fmt(dur)}</span>
         </div>
         <div className="player-actions">
+          <button className="pill-btn icon-only" aria-label="Back 10 seconds"
+            onClick={() => { const v = videoRef.current; if (v) v.currentTime = Math.max(0, v.currentTime - 10); }}>↺10</button>
+          <button className="pill-btn icon-only" aria-label={playingNow ? "Pause" : "Play"}
+            onClick={togglePlay}>{playingNow ? "❚❚" : Icon.play(18)}</button>
+          <button className="pill-btn icon-only" aria-label="Forward 10 seconds"
+            onClick={() => { const v = videoRef.current; if (v && Number.isFinite(v.duration)) v.currentTime = Math.min(v.duration, v.currentTime + 10); }}>10↻</button>
           <button className="pill-btn icon-only" disabled={episode <= 1} aria-label={L.prevEpisode}
             onClick={() => props.onEpisode(episode - 1)}>‹</button>
           <button className="pill-btn icon-only" onClick={props.onOpenSheet} aria-label={L.episodes}>{Icon.list}</button>
@@ -1877,7 +1886,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 23.0.0 · {L.madeBy}</small>
+          <small>{L.version} 24.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>

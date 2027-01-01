@@ -17,6 +17,7 @@ export default function VideoPlayer({
   onPlay,
   onPause,
   onError,
+  onAutoplayMuted,
   videoRef,
 }: {
   src: string;
@@ -29,6 +30,7 @@ export default function VideoPlayer({
   onPlay?: () => void;
   onPause?: () => void;
   onError?: () => void;
+  onAutoplayMuted?: () => void;
   videoRef?: React.RefObject<HTMLVideoElement | null>;
 }) {
   const innerRef = useRef<HTMLVideoElement | null>(null);
@@ -80,7 +82,13 @@ export default function VideoPlayer({
     } else {
       video.src = src;
     }
-    if (autoPlay) video.play().catch(() => {});
+    video.muted = muted; video.volume = 1;
+    if (autoPlay) video.play().catch(() => {
+      // Browsers block autoplay with sound: start muted so picture
+      // plays, tell parent so its sound button shows muted state;
+      // one tap on it unmutes (user gesture allows sound).
+      if (!video.muted) { video.muted = true; onAutoplayMuted?.(); video.play().catch(() => {}); }
+    });
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", onVisibility);
@@ -90,6 +98,11 @@ export default function VideoPlayer({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
+
+  useEffect(() => {
+    const v = ref.current; if (!v) return;
+    v.muted = muted; if (!muted) v.volume = 1;
+  }, [muted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <video
