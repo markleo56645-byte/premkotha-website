@@ -195,8 +195,10 @@ export function normalizeDb(db: Db): Db {
 
 /** Dhaka date N days before today, YYYY-MM-DD. */
 export function dhakaDateOffset(daysAgo: number): string {
-  const d = new Date(Date.now() - daysAgo * 24 * 3600 * 1000);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(d);
+  // Asia/Dhaka is UTC+6 year-round (no DST): arithmetic is exact and
+  // far cheaper than constructing an Intl formatter per day bucket.
+  const d = new Date(Date.now() + 6 * 3600 * 1000 - daysAgo * 24 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Real views in the last `days` Dhaka days (today included). */
@@ -400,12 +402,38 @@ async function writeDbJson(db: Db): Promise<void> {
   }
 }
 
+/* v36: short-lived read cache. Every API call used to re-read ALL
+ * tables (series+accounts+guests+sessions+payments) from Neon — the
+ * main server load. Now reads within 4s share one snapshot (cloned per
+ * caller so mutations never leak), concurrent reads share one query
+ * round, and every write refreshes the snapshot immediately, so coin/
+ * VIP/unlock/admin changes are never stale through this process. */
+let pgCache: { db: Db; at: number } | null = null;
+let pgInFlight: Promise<Db> | null = null;
+const PG_CACHE_MS = 4000;
+
 export async function readDb(): Promise<Db> {
-  return usePg() ? readDbPg() : readDbJson();
+  if (!usePg()) return readDbJson();
+  if (pgCache && Date.now() - pgCache.at < PG_CACHE_MS) {
+    return structuredClone(pgCache.db);
+  }
+  if (!pgInFlight) {
+    pgInFlight = readDbPg()
+      .then((db) => { pgCache = { db, at: Date.now() }; return db; })
+      .finally(() => { pgInFlight = null; });
+  }
+  return structuredClone(await pgInFlight);
 }
 
 export async function writeDb(db: Db): Promise<void> {
-  return usePg() ? writeDbPg(db) : writeDbJson(db);
+  if (!usePg()) return writeDbJson(db);
+  try {
+    await writeDbPg(db);
+    pgCache = { db: structuredClone(db), at: Date.now() };
+  } catch (e) {
+    pgCache = null;
+    throw e;
+  }
 }
 
 export function dbMode(): "postgres" | "json" {
@@ -561,7 +589,7 @@ export function checkAdmin(req: Request): boolean {
 
 /** Today's date in Bangladesh (viewers' timezone), YYYY-MM-DD. */
 export function todayDhaka(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+  return dhakaDateOffset(0);
 }
 
 export function googleEnabled(): boolean {
