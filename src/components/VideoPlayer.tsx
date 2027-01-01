@@ -14,6 +14,12 @@ export default function VideoPlayer({
   // v39: suspended by parent (e.g. For You feed under the main series
   // player) — pause now, resume on unsuspend if autoPlay.
   paused = false,
+  // v40: role for the global single-player guard — a "feed" video may
+  // never play while a "main" player video exists in the DOM.
+  role = "feed",
+  // v40: restore position after the feed video remounts (it unmounts
+  // completely while the main player is open).
+  startAt = 0,
   muted = false,
   loop = false,
   className,
@@ -28,6 +34,8 @@ export default function VideoPlayer({
   src: string;
   autoPlay?: boolean;
   paused?: boolean;
+  role?: "feed" | "main";
+  startAt?: number;
   muted?: boolean;
   loop?: boolean;
   className?: string;
@@ -43,10 +51,31 @@ export default function VideoPlayer({
   const ref = videoRef ?? innerRef;
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  // v40: every play attempt is generation-checked. A pause() that
+  // interrupts a pending play() rejects it with AbortError — the old
+  // code treated ANY rejection as autoplay-policy and retried play(),
+  // resurrecting a video the parent had just suspended (even detached
+  // from the DOM, where it could still make sound). Only a genuine
+  // NotAllowedError (autoplay policy) may fall back to muted play,
+  // and only while this player is neither paused nor unmounted.
+  const aliveRef = useRef(true);
+  const tryPlay = (video: HTMLVideoElement) => {
+    if (!aliveRef.current || pausedRef.current) return;
+    video.play().catch((err: unknown) => {
+      const name = (err as { name?: string } | null)?.name;
+      if (name !== "NotAllowedError") return;
+      if (!aliveRef.current || pausedRef.current) return;
+      if (!video.muted) {
+        video.muted = true; onAutoplayMuted?.();
+        if (aliveRef.current && !pausedRef.current) video.play().catch(() => {});
+      }
+    });
+  };
 
   useEffect(() => {
     const video = ref.current;
     if (!video || !src) return;
+    aliveRef.current = true;
     let hls: { destroy: () => void } | null = null;
     let cancelled = false;
     let recovered = false;
@@ -55,7 +84,7 @@ export default function VideoPlayer({
     let wasPlaying = false;
     const onVisibility = () => {
       if (document.hidden) { wasPlaying = !video.paused; video.pause(); }
-      else if (wasPlaying && autoPlay && !pausedRef.current) video.play().catch(() => {});
+      else if (wasPlaying && autoPlay && !pausedRef.current) tryPlay(video);
     };
     document.addEventListener("visibilitychange", onVisibility);
     if (src.includes(".m3u8")) {
@@ -91,14 +120,19 @@ export default function VideoPlayer({
       video.src = src;
     }
     video.muted = muted; video.volume = 1;
-    if (autoPlay && !pausedRef.current) video.play().catch(() => {
-      // Browsers block autoplay with sound: start muted so picture
-      // plays, tell parent so its sound button shows muted state;
-      // one tap on it unmutes (user gesture allows sound).
-      if (!video.muted) { video.muted = true; onAutoplayMuted?.(); video.play().catch(() => {}); }
-    });
+    if (startAt > 1) {
+      const seek = () => {
+        if (Number.isFinite(video.duration) && startAt < video.duration - 2) {
+          try { video.currentTime = startAt; } catch { /* not seekable yet */ }
+        }
+      };
+      if (video.readyState >= 1) seek();
+      else video.addEventListener("loadedmetadata", seek, { once: true });
+    }
+    if (autoPlay && !pausedRef.current) tryPlay(video);
     return () => {
       cancelled = true;
+      aliveRef.current = false;
       // v39: explicit pause on unmount/slide change so audio can
       // never outlive the component (tab change, player close).
       video.pause();
@@ -121,14 +155,13 @@ export default function VideoPlayer({
   useEffect(() => {
     const v = ref.current; if (!v) return;
     if (paused) { v.pause(); return; }
-    if (autoPlay) v.play().catch(() => {
-      if (!v.muted) { v.muted = true; onAutoplayMuted?.(); v.play().catch(() => {}); }
-    });
+    if (autoPlay) tryPlay(v);
   }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <video
       ref={ref}
+      data-pk-role={role}
       className={className}
       muted={muted}
       loop={loop}

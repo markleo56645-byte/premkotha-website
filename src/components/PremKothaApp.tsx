@@ -129,6 +129,43 @@ export default function PremKothaApp() {
   const [feedUiHidden, setFeedUiHidden] = useState(false);
   const L = strings(lang);
 
+  // v40 GLOBAL single-player guard (above every component): whenever
+  // ANY <video> starts playing, every other video is paused in the
+  // same tick. Priority rule for the two known roles: a "feed" video
+  // may never play while a "main" player video exists in the DOM
+  // (For You -> main series), and a "main" video starting pauses the
+  // feed; when the main player closes it unmounts, so the returning
+  // feed is the only video left (main series -> For You). Capture
+  // phase so no component handler can run first and re-play.
+  useEffect(() => {
+    const guard = (e: Event) => {
+      const target = e.target as HTMLVideoElement | null;
+      if (!target || target.tagName !== "VIDEO") return;
+      const videos = Array.from(document.querySelectorAll("video"));
+      const mainExists = videos.some((v) => v.dataset.pkRole === "main");
+      if (target.dataset.pkRole === "feed" && mainExists) {
+        target.pause();
+        return;
+      }
+      videos.forEach((v) => { if (v !== target && !v.paused) v.pause(); });
+    };
+    document.addEventListener("play", guard, true);
+    document.addEventListener("playing", guard, true);
+    return () => {
+      document.removeEventListener("play", guard, true);
+      document.removeEventListener("playing", guard, true);
+    };
+  }, []);
+
+  // v40: the moment the main player opens OR closes, pause the
+  // opposite role immediately (belt-and-braces with the guard and
+  // with the feed video unmounting while suspended).
+  useEffect(() => {
+    const role = playing ? "feed" : "main";
+    document.querySelectorAll(`video[data-pk-role="${role}"]`)
+      .forEach((v) => (v as HTMLVideoElement).pause());
+  }, [playing]);
+
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -973,6 +1010,13 @@ function HomeFeed(props: {
   // the window (not only the active slide). Resume of the active
   // slide is handled by VideoPlayer's paused prop when the player
   // closes, keeping the previous sound state.
+  // v40: ref mirror so delayed tap timers (280ms) created before the
+  // main player opened cannot act on a stale suspended=false closure
+  // and re-play/unmute the feed under the player.
+  const suspendedRef = useRef(props.suspended);
+  suspendedRef.current = props.suspended;
+  // v40: feed position survives the hard unmount below.
+  const feedPosRef = useRef<{ key: string; t: number }>({ key: "", t: 0 });
   useEffect(() => {
     if (!props.suspended) return;
     feedWrapRef.current?.querySelectorAll("video").forEach((v) => v.pause());
@@ -983,7 +1027,7 @@ function HomeFeed(props: {
   const [feedFlash, setFeedFlash] = useState<{side:"left"|"right";label:string;key:number}|null>(null);
   useEffect(() => () => { if (feedTapTimerRef.current) window.clearTimeout(feedTapTimerRef.current); }, []);
   function setFeedSound(m: boolean) {
-    if (props.suspended) return;
+    if (suspendedRef.current) return;
     setFeedMuted(m);
     const v = feedVideoRef.current;
     if (v) { v.muted = m; v.volume = 1; if (!m) v.play().catch(() => {}); }
@@ -1094,8 +1138,15 @@ function HomeFeed(props: {
               <div className="poster-fill" style={{ background: s.posterGradient }}>
                 {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} srcSet={posterSrcSet(s.posterUrl, [360, 540])} sizes="(max-width: 600px) 100vw, 430px" alt={title(s, lang)} width={540} height={720} loading="lazy" decoding="async" />}
               </div>
-              {idx === active && epData?.videoUrl && (
+              {idx === active && epData?.videoUrl && !props.suspended && (
+                // v40: while the main player is open the feed video is
+                // NOT in the DOM at all (poster only) — no paused-but-
+                // mounted element exists that any effect/timer/race
+                // could resurrect. Position is restored on return.
                 <VideoPlayer src={epData.videoUrl} muted={feedMuted} loop autoPlay paused={props.suspended} videoRef={feedVideoRef}
+                  role="feed"
+                  startAt={feedPosRef.current.key === `${s.id}:${ep}` ? feedPosRef.current.t : 0}
+                  onTimeUpdate={(t) => { feedPosRef.current = { key: `${s.id}:${ep}`, t }; }}
                   onAutoplayMuted={() => setFeedMuted(true)} />
               )}
               <div className="shade" />
@@ -1659,7 +1710,7 @@ function Player(props: {
               </div>
             )}
             {idx === episode - 1 && src && !videoError && (
-              <VideoPlayer key={`${src}-${retryKey}`} src={src} autoPlay muted={muted} videoRef={videoRef}
+              <VideoPlayer key={`${src}-${retryKey}`} src={src} autoPlay muted={muted} videoRef={videoRef} role="main"
                 onAutoplayMuted={() => setMuted(true)}
                 onPlay={() => setPlayingNow(true)}
                 onPause={() => setPlayingNow(false)}
@@ -2248,7 +2299,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 39.0.0 · {L.madeBy}</small>
+          <small>{L.version} 40.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>

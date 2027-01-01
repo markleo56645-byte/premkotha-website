@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 
 /** Bump together with VERSION in public/sw.js on every layout-affecting deploy. */
-const SW_VERSION = "39";
+const SW_VERSION = "40";
 
 /**
  * Registers the PWA service worker (production only) and makes updates
@@ -21,6 +21,14 @@ export default function ServiceWorkerRegister() {
     let reloading = false;
     const onControllerChange = () => {
       if (!hadController || reloading) return;
+      // v40: reload at most once per SW version per tab session, so a
+      // phone stuck on an old bundle picks the new one up immediately
+      // but a reload loop is impossible.
+      try {
+        const key = `pk-sw-reloaded-${SW_VERSION}`;
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, "1");
+      } catch { /* storage unavailable: reloading flag still guards */ }
       reloading = true;
       window.location.reload();
     };
@@ -32,6 +40,12 @@ export default function ServiceWorkerRegister() {
       if (document.visibilityState === "visible") checkForUpdate();
     };
     document.addEventListener("visibilitychange", onVisible);
+    // v40: also check on focus/pageshow and once a minute while the
+    // page stays open, so a deploy reaches an already-open phone tab
+    // (the v39 fix may simply never have loaded on Mark's phone).
+    window.addEventListener("focus", checkForUpdate);
+    window.addEventListener("pageshow", checkForUpdate);
+    const interval = window.setInterval(checkForUpdate, 60_000);
 
     navigator.serviceWorker
       .register(`/sw.js?v=${SW_VERSION}`, { updateViaCache: "none" })
@@ -56,6 +70,9 @@ export default function ServiceWorkerRegister() {
     return () => {
       navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", checkForUpdate);
+      window.removeEventListener("pageshow", checkForUpdate);
+      window.clearInterval(interval);
     };
   }, []);
   return null;
