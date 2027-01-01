@@ -811,6 +811,37 @@ function HomeFeed(props: {
   }, [series]);
   useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
   useEffect(() => { props.setUiHidden(false); }, [active]);
+  // Mark rule: For You mixes episodes from different series (like real
+  // apps); inside a series player only that series' episodes play in
+  // order. Deterministic seeded shuffle per series + round-robin across
+  // series, so the mix is stable between renders/visits and new series
+  // join the mix automatically. With one series it is its episodes in
+  // mixed (non-sequential) order.
+  const feedSlides = useMemo(() => {
+    const hash = (str: string) => {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return h >>> 0;
+    };
+    const queues = series.map((s) =>
+      s.episodes
+        .map((epData) => ({ s, epData, k: hash(`${s.id}:${epData.n}`) }))
+        // Playable (free/unlocked, URL present) episodes first in the
+        // mix, locked ones after — feed never opens on a locked poster.
+        .sort((a, b) => Number(!a.epData.videoUrl) - Number(!b.epData.videoUrl) || a.k - b.k)
+        .map(({ s: ss, epData }) => ({ s: ss, epData }))
+    );
+    const out: typeof queues[number] = [];
+    let added = true;
+    while (added) {
+      added = false;
+      for (const q of queues) {
+        const next = q.shift();
+        if (next) { out.push(next); added = true; }
+      }
+    }
+    return out;
+  }, [series]);
   useEffect(() => () => { if (settleRef.current) clearTimeout(settleRef.current); }, []);
 
   return (
@@ -830,7 +861,7 @@ function HomeFeed(props: {
       </div>
 
       <div className="feed" ref={feedRef} onScroll={onFeedScroll}>
-        {series.flatMap((s) => s.episodes.map((epData) => ({ s, epData }))).map(({ s, epData }, idx) => {
+        {feedSlides.map(({ s, epData }, idx) => {
           const ep = epData.n;
           const liked = user?.likedSeries.includes(s.id);
           const saved = user?.savedSeries.includes(s.id);
@@ -1885,7 +1916,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 25.0.0 · {L.madeBy}</small>
+          <small>{L.version} 26.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
