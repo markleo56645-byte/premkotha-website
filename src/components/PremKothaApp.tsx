@@ -407,7 +407,7 @@ export default function PremKothaApp() {
             onNotifications={() => setNotifOpen(true)}
             notifDot={!!user && user.lastCheckin !== todayDhakaClient()}
             isLocked={isLocked}
-            onWatch={(s) => openEpisode(s, user?.progress[s.id] ?? 1)}
+            onWatch={(s, ep) => openEpisode(s, ep)}
             onOpenSheet={setSheetSeries}
             onToggleSave={(id) => toggle("toggleSave", id)}
             onToggleLike={(id) => toggle("toggleLike", id)}
@@ -752,7 +752,7 @@ function HomeFeed(props: {
   series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>;
   user: UserState | null;
   feedMode: "following" | "foryou"; setFeedMode: (m: "following" | "foryou") => void;
-  onRewards: () => void; onWatch: (s: ApiSeries) => void;
+  onRewards: () => void; onWatch: (s: ApiSeries, ep: number) => void;
   onSearch: () => void; onNotifications: () => void; notifDot: boolean;
   onOpenSheet: (s: ApiSeries) => void;
   onToggleSave: (id: string) => void; onToggleLike: (id: string) => void;
@@ -830,13 +830,12 @@ function HomeFeed(props: {
       </div>
 
       <div className="feed" ref={feedRef} onScroll={onFeedScroll}>
-        {series.map((s, idx) => {
-          const ep = user?.progress[s.id] ?? 1;
-          const epData = s.episodes[ep - 1] ?? s.episodes[0];
+        {series.flatMap((s) => s.episodes.map((epData) => ({ s, epData }))).map(({ s, epData }, idx) => {
+          const ep = epData.n;
           const liked = user?.likedSeries.includes(s.id);
           const saved = user?.savedSeries.includes(s.id);
           return (
-            <section className="slide" key={s.id} data-idx={idx} onPointerDown={onSlidePointerDown} onPointerUp={onSlidePointerUp}>
+            <section className="slide" key={`${s.id}:${ep}`} data-idx={idx} onPointerDown={onSlidePointerDown} onPointerUp={onSlidePointerUp}>
               <div className="poster-fill" style={{ background: s.posterGradient }}>
                 {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
               </div>
@@ -869,7 +868,7 @@ function HomeFeed(props: {
                 </button>
               </div>
 
-              <button type="button" className="watch-now-pill ui-fade" onClick={() => props.onWatch(s)}>
+              <button type="button" className="watch-now-pill ui-fade" onClick={() => props.onWatch(s, ep)}>
                 {Icon.play(16)} {L.watchNow}
               </button>
             </section>
@@ -1886,7 +1885,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 24.0.0 · {L.madeBy}</small>
+          <small>{L.version} 25.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
