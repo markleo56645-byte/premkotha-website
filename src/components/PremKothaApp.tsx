@@ -834,22 +834,44 @@ function HomeFeed(props: {
     }, 280);
   }
 
-  // v31 smooth swipe: native mandatory snap alone settles on one slide.
-  // The old settle timer called scrollTo(smooth) mid-snap, fighting the
-  // browser snap animation -> glitch/duplicate/jump (Mark video).
-  // Active slide from scroll position (rAF-throttled), no IO churn.
-  const scrollRafRef = useRef(0);
-  function onFeedScroll() {
-    if (scrollRafRef.current) return;
-    scrollRafRef.current = requestAnimationFrame(() => {
-      scrollRafRef.current = 0;
-      const el = feedRef.current; if (!el || !el.clientHeight) return;
-      const idx = Math.round(el.scrollTop / el.clientHeight);
-      setActive((a) => (a === idx ? a : idx));
-    });
+  // v32 transform pager: no native scroll (Mark: still glitchy).
+  // Track follows the finger via translateY, release snaps exactly
+  // one slide. Buttons/seek excluded so taps still work.
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{ y: number; t: number; id: number } | null>(null);
+  const wheelLockRef = useRef(0);
+  function goSlide(dir: number) {
+    setActive((a) => Math.max(0, Math.min(feedSlides.length - 1, a + dir)));
+  }
+  function onFeedPointerDown(e: React.PointerEvent) {
+    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    dragRef.current = { y: e.clientY, t: Date.now(), id: e.pointerId };
+  }
+  function onFeedPointerMove(e: React.PointerEvent) {
+    const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
+    let dy = e.clientY - d.y;
+    if ((active === 0 && dy > 0) || (active >= feedSlides.length - 1 && dy < 0)) dy *= 0.35;
+    if (Math.abs(dy) > 4) setDragging(true);
+    setDragY(dy);
+  }
+  function endFeedDrag(e: React.PointerEvent) {
+    const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    const dy = e.clientY - d.y;
+    const dt = Math.max(1, Date.now() - d.t);
+    const velocity = Math.abs(dy) / dt;
+    setDragging(false); setDragY(0);
+    if (Math.abs(dy) > 60 || (Math.abs(dy) > 30 && velocity > 0.5)) goSlide(dy < 0 ? 1 : -1);
+  }
+  function onFeedWheel(e: React.WheelEvent) {
+    const now = Date.now();
+    if (now - wheelLockRef.current < 700 || Math.abs(e.deltaY) < 24) return;
+    wheelLockRef.current = now;
+    goSlide(e.deltaY > 0 ? 1 : -1);
   }
 
-  useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
+  useEffect(() => { setActive(0); setDragY(0); setDragging(false); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
   useEffect(() => { props.setUiHidden(false); }, [active]);
   // Mark rule: For You mixes episodes from different series (like real
   // apps); inside a series player only that series' episodes play in
@@ -882,7 +904,6 @@ function HomeFeed(props: {
     }
     return out;
   }, [series]);
-  useEffect(() => () => { if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current); }, []);
 
   return (
     <div className={`feed-wrap${uiHidden ? " ui-hidden" : ""}`} style={{ position: "relative", flex: 1, overflow: "hidden" }}>
@@ -900,7 +921,10 @@ function HomeFeed(props: {
         </span>
       </div>
 
-      <div className="feed" ref={feedRef} onScroll={onFeedScroll}>
+      <div className="feed" ref={feedRef} onPointerDown={onFeedPointerDown} onPointerMove={onFeedPointerMove}
+        onPointerUp={endFeedDrag} onPointerCancel={endFeedDrag} onWheel={onFeedWheel}>
+        <div className={`feed-track${dragging ? " dragging" : ""}`}
+          style={{ transform: `translateY(calc(${-active * 100}% + ${dragY}px))` }}>
         {feedSlides.map(({ s, epData }, idx) => {
           if (Math.abs(idx - active) > 2) {
             return <section className="slide" key={`${s.id}:${epData.n}`} data-idx={idx} aria-hidden />;
@@ -991,6 +1015,7 @@ function HomeFeed(props: {
             </div>
           )
         )}
+        </div>
       </div>
     </div>
   );
@@ -2082,7 +2107,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 31.0.0 · {L.madeBy}</small>
+          <small>{L.version} 32.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
