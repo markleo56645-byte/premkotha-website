@@ -26,6 +26,10 @@ export default function AdminPage() {
   const [posterDraft, setPosterDraft] = useState<Record<string, string>>({});
   const [epDraft, setEpDraft] = useState<Record<string, string>>({});
   const [subDraft, setSubDraft] = useState<Record<string, { bn: string; hi: string }>>({});
+  const [up, setUp] = useState({ seriesId: "", newTitle: "", episode: "" });
+  const [upFile, setUpFile] = useState<File | null>(null);
+  const [upBusy, setUpBusy] = useState(false);
+  const [upPct, setUpPct] = useState(0);
 
   const headers = useCallback(
     () => ({ "Content-Type": "application/json", "x-admin-password": password }),
@@ -96,6 +100,63 @@ export default function AdminPage() {
     };
     img.onerror = () => { URL.revokeObjectURL(url); setMsg("Could not read the image"); setMsgErr(true); };
     img.src = url;
+  }
+
+  // Upload Video (v23): file -> Cloudinary (unsigned preset) -> episode URL
+  // saved through the same admin API, so website + Android app update together.
+  async function uploadVideo() {
+    const cloud = (settings.cloudinaryCloudName || "").trim();
+    const preset = (settings.cloudinaryUploadPreset || "").trim();
+    if (!cloud || !preset) {
+      setMsg("Video upload is not set up yet: enter the Cloudinary cloud name and upload preset in Settings below, save, then upload.");
+      setMsgErr(true); return;
+    }
+    if (!upFile) { setMsg("Choose a video file first"); setMsgErr(true); return; }
+    if (!up.seriesId && !up.newTitle.trim()) {
+      setMsg("Select a series or enter a new series title"); setMsgErr(true); return;
+    }
+    setUpBusy(true); setUpPct(0); setMsgErr(false);
+    try {
+      const url = await new Promise<string>((resolve, reject) => {
+        const fd = new FormData();
+        fd.append("file", upFile);
+        fd.append("upload_preset", preset);
+        fd.append("folder", "premkotha");
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/video/upload`);
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable) setUpPct(Math.round((e.loaded / e.total) * 100)); };
+        xhr.onload = () => {
+          try {
+            const d = JSON.parse(xhr.responseText);
+            if (xhr.status >= 200 && xhr.status < 300 && d.secure_url) resolve(d.secure_url);
+            else reject(new Error(d?.error?.message || `Upload failed (${xhr.status})`));
+          } catch { reject(new Error(`Upload failed (${xhr.status})`)); }
+        };
+        xhr.onerror = () => reject(new Error("Upload failed — check your connection"));
+        xhr.send(fd);
+      });
+      let seriesId = up.seriesId;
+      if (!seriesId) {
+        const res = await fetch("/api/admin/series", { method: "POST", headers: headers(),
+          body: JSON.stringify({ titleBn: up.newTitle.trim(), titleHi: up.newTitle.trim(),
+            lang: "bn", episodeCount: 1, freeEpisodes: 5, coinCost: 10, videoUrl: url }) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || "Could not create the series");
+        seriesId = d.series.id;
+      } else if (up.episode.trim()) {
+        const ok = await patch({ action: "updateEpisode", seriesId,
+          episode: Number(up.episode), videoUrl: url });
+        if (!ok) throw new Error("Uploaded, but saving the episode failed — paste the URL manually");
+      } else {
+        const res = await fetch("/api/admin/series", { method: "POST", headers: headers(),
+          body: JSON.stringify({ action: "addEpisode", seriesId, videoUrl: url }) });
+        if (!res.ok) throw new Error("Uploaded, but saving the episode failed — paste the URL manually");
+      }
+      setMsg("Video uploaded and published — it is now live on the website and in the Android app.");
+      setUpFile(null); load();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Upload failed"); setMsgErr(true);
+    } finally { setUpBusy(false); }
   }
 
   async function addSeries() {
@@ -183,6 +244,12 @@ export default function AdminPage() {
           <div><label className="fl">Your Nagad number</label>
             <input className="field" inputMode="tel" placeholder="01XXXXXXXXX" value={settings.nagadNumber}
               onChange={(e) => setSettings({ ...settings, nagadNumber: e.target.value })} /></div>
+          <div><label className="fl">Cloudinary cloud name (video upload)</label>
+            <input className="field" placeholder="e.g. dxxxxxxx" value={settings.cloudinaryCloudName ?? ""}
+              onChange={(e) => setSettings({ ...settings, cloudinaryCloudName: e.target.value })} /></div>
+          <div><label className="fl">Cloudinary upload preset (unsigned)</label>
+            <input className="field" placeholder="e.g. premkotha_unsigned" value={settings.cloudinaryUploadPreset ?? ""}
+              onChange={(e) => setSettings({ ...settings, cloudinaryUploadPreset: e.target.value })} /></div>
         </div>
         <h3 style={{ margin: "18px 0 10px", fontSize: 15 }}>Coin packs</h3>
         {settings.coinPacks.map((pack, i) => (
@@ -325,6 +392,39 @@ export default function AdminPage() {
           </div>
         </div>
       ))}
+
+      <div className="admin-card">
+        <h2>Upload Video</h2>
+        <p className="admin-sub">Upload an episode video file. It goes to Cloudinary storage and
+          appears on the website and in the Android app together.</p>
+        {(!settings.cloudinaryCloudName || !settings.cloudinaryUploadPreset) && (
+          <p style={{ color: "var(--pink2)", fontWeight: 600 }}>
+            Not set up yet: enter the Cloudinary cloud name and unsigned upload preset in
+            Prices &amp; payment numbers above and press Save Settings first.
+          </p>
+        )}
+        <div className="form-grid">
+          <div><label className="fl">Series</label>
+            <select className="field" value={up.seriesId}
+              onChange={(e) => setUp({ ...up, seriesId: e.target.value })}>
+              <option value="">— New series (enter title) —</option>
+              {series.map((s) => <option key={s.id} value={s.id}>{s.titleBn}</option>)}
+            </select></div>
+          <div><label className="fl">New series title (if new)</label>
+            <input className="field" value={up.newTitle}
+              onChange={(e) => setUp({ ...up, newTitle: e.target.value })} /></div>
+          <div><label className="fl">Episode number (blank = add as next episode)</label>
+            <input className="field" type="number" min={1} value={up.episode}
+              onChange={(e) => setUp({ ...up, episode: e.target.value })} /></div>
+          <div><label className="fl">Video file (MP4)</label>
+            <input className="field" type="file" accept="video/*"
+              onChange={(e) => setUpFile(e.target.files?.[0] ?? null)} /></div>
+        </div>
+        {upBusy && <p style={{ fontWeight: 600 }}>Uploading… {upPct}%</p>}
+        <button className="primary-btn" style={{ marginTop: 18 }} disabled={upBusy} onClick={uploadVideo}>
+          {upBusy ? `Uploading… ${upPct}%` : "Upload Video"}
+        </button>
+      </div>
 
       <div className="admin-card">
         <h2>Add Series</h2>
