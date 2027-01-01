@@ -8,19 +8,31 @@ import { defaultSettings } from "./types";
  * - Posters are original AI-generated artwork in public/posters/<id>.jpg
  *   (no text baked in; the UI overlays the title).
  * - Episode videos point to openly available test/sample streams
- *   (Mux test HLS stream + Google sample MP4 bucket) ONLY so the player,
+ *   (public HLS test streams, verified 200 + CORS) ONLY so the player,
  *   swipe feed and unlock flow can be tested. They are NOT PremKotha dramas.
  *   Real episodes will be Mark's own AI dramas / licensed dramas uploaded
  *   through the admin panel, with video files in separate storage + CDN.
  */
-const SAMPLE_VIDEOS = [
-  "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", // HLS test stream
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
+export const SAMPLE_VIDEOS = [
+  "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+  "https://test-streams.mux.dev/pts_shift/master.m3u8",
+  "https://test-streams.mux.dev/tos_ismc/main.m3u8",
+  "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+  "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
+  "https://storage.googleapis.com/shaka-demo-assets/angel-one-hls/hls.m3u8",
+  "https://storage.googleapis.com/shaka-demo-assets/bbb-dark-truths-hls/hls.m3u8",
 ];
+
+/** Dead seed host (403 since 2026): repair existing DB rows on load. */
+export function repairDeadSeedVideos(db: Db): void {
+  db.series.forEach((s, si) => {
+    s.episodes?.forEach((ep, ei) => {
+      if (ep.videoUrl?.includes("commondatastorage.googleapis.com/gtv-videos")) {
+        ep.videoUrl = SAMPLE_VIDEOS[(ei + si) % SAMPLE_VIDEOS.length];
+      }
+    });
+  });
+}
 
 function makeEpisodes(count: number, seedOffset: number): Episode[] {
   return Array.from({ length: count }, (_, i) => ({

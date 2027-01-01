@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { Pool } from "pg";
 import type { Account, Db, PaymentRequest, Series, Settings, UserState } from "./types";
 import { defaultSettings } from "./types";
-import { newUserState, seedDb } from "./seed";
+import { newUserState, repairDeadSeedVideos, seedDb } from "./seed";
 
 /**
  * Data-access layer (v2 — real persistence).
@@ -177,6 +177,7 @@ function normalizeState(st: UserState): UserState {
 }
 
 export function normalizeDb(db: Db): Db {
+  repairDeadSeedVideos(db);
   db.settings = normalizeSettings(db.settings);
   for (const x of db.series) {
     if (typeof x.viewCount !== "number" || x.viewCount < 0) x.viewCount = 0;
