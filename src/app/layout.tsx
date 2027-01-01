@@ -5,6 +5,7 @@ import { videoCdnOrigin } from "@/lib/video";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || process.env.SITE_URL || "https://premkotha-website.onrender.com"),
+  verification: { google: "penLCOxsTj0YEH7bPmmlOvATfDhcpPpIt9lJuAiCLTE" },
   other: { "google-adsense-account": "ca-pub-3396804333105338" },
   title: "PremKotha — A New Love Story Every Day",
   description:
