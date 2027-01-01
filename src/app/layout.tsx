@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import Script from "next/script";
 import { videoCdnOrigin } from "@/lib/video";
 
 export const metadata: Metadata = {
@@ -33,9 +34,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
-        <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://pagead2.googlesyndication.com" />
         {cdn ? <link rel="preconnect" href={cdn} crossOrigin="anonymous" /> : null}
-        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3396804333105338" crossOrigin="anonymous" />
+        {/* v36: AdSense loads after the page is idle (lazyOnload) so it
+            never competes with first paint/catalogue/video start. */}
+        <Script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3396804333105338"
+          crossOrigin="anonymous" strategy="lazyOnload" />
       </head>
       <body>
         {children}
