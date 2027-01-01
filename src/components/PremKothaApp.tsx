@@ -1380,6 +1380,10 @@ function Player(props: {
   const [retryKey, setRetryKey] = useState(0);
   const [uiHidden, setUiHidden] = useState(false);
   const tapRef = useRef<{ x: number; y: number; t: number; onControl: boolean; swiped: boolean } | null>(null);
+  // v33: same transform pager as For You (Mark) — finger-follow drag,
+  // release snaps exactly one episode, no native scroll.
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const wheelLockRef = useRef(0);
   const lastTapRef = useRef(0);
   const [seekFlash, setSeekFlash] = useState<{ side: "left" | "right"; label: string; key: number } | null>(null);
@@ -1403,13 +1407,13 @@ function Player(props: {
   // Only the seek slider is excluded so scrubbing still works.
   function onPlayerPointerMove(e: React.PointerEvent) {
     const start = tapRef.current;
-    if (!start || start.swiped) return;
-    if ((e.target as HTMLElement).closest("input")) return;
-    const dy = e.clientY - start.y, dx = e.clientX - start.x;
-    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.2) {
-      start.swiped = true;
-      goEpisode(dy < 0 ? 1 : -1);
-    }
+    if (!start || start.onControl) return;
+    let dy = e.clientY - start.y;
+    const dx = e.clientX - start.x;
+    if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+    if ((episode <= 1 && dy > 0) || (episode >= s.episodes.length && dy < 0)) dy *= 0.35;
+    if (Math.abs(dy) > 4) setDragging(true);
+    setDragY(dy);
   }
   function onPlayerWheel(e: React.WheelEvent) {
     if ((e.target as HTMLElement).closest("input")) return;
@@ -1422,12 +1426,13 @@ function Player(props: {
     const start = tapRef.current;
     tapRef.current = null;
     if (!start) return;
-    if (start.swiped) return;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
     const dy = e.clientY - start.y;
-    // Fallback swipe on release (locked next opens unlock sheet).
-    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(e.clientX - start.x) * 1.2
-        && !(e.target as HTMLElement).closest("input")) {
+    const dt = Math.max(1, Date.now() - start.t);
+    setDragging(false); setDragY(0);
+    // Release snaps exactly one episode (locked next opens unlock sheet).
+    if (!start.onControl && Math.abs(dy) > Math.abs(e.clientX - start.x)
+        && (Math.abs(dy) > 60 || (Math.abs(dy) > 30 && Math.abs(dy) / dt > 0.5))) {
       goEpisode(dy < 0 ? 1 : -1);
       return;
     }
@@ -1506,26 +1511,33 @@ function Player(props: {
   };
 
   return (
-    <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerMove={onPlayerPointerMove} onPointerUp={onPlayerPointerUp} onPointerCancel={() => { tapRef.current = null; }} onWheel={onPlayerWheel}>
-      <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+    <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerMove={onPlayerPointerMove} onPointerUp={onPlayerPointerUp} onPointerCancel={() => { tapRef.current = null; setDragging(false); setDragY(0); }} onWheel={onPlayerWheel}>
+      <div className={`player-track${dragging ? " dragging" : ""}`}
+        style={{ transform: `translateY(calc(${-(episode - 1) * 100}% + ${dragY}px))` }}>
+        {s.episodes.map((epData, idx) => (
+          <section className="player-slide" key={epData.n} aria-hidden={idx !== episode - 1}>
+            {Math.abs(idx - (episode - 1)) <= 2 && (
+              <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
+                {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt="" width={720} height={960} loading="lazy" decoding="async" />}
+              </div>
+            )}
+            {idx === episode - 1 && src && !videoError && (
+              <VideoPlayer key={`${src}-${retryKey}`} src={src} autoPlay muted={muted} videoRef={videoRef}
+                onAutoplayMuted={() => setMuted(true)}
+                onPlay={() => setPlayingNow(true)}
+                onPause={() => setPlayingNow(false)}
+                onError={() => setVideoError(true)}
+                onTimeUpdate={(c, d) => { setCur(c); if (d) { setDur(d); setProgress(c / d); } }}
+                onEnded={() => {
+                  if (endedRef.current === episode) return;
+                  endedRef.current = episode;
+                  if (episode < s.episodes.length) props.onEpisode(episode + 1);
+                }} />
+            )}
+            <div className="shade" />
+          </section>
+        ))}
       </div>
-      {src && !videoError && (
-        <VideoPlayer key={`${src}-${retryKey}`} src={src} autoPlay muted={muted} videoRef={videoRef}
-          onAutoplayMuted={() => setMuted(true)}
-          onPlay={() => setPlayingNow(true)}
-          onPause={() => setPlayingNow(false)}
-          onError={() => setVideoError(true)}
-          onTimeUpdate={(c, d) => { setCur(c); if (d) { setDur(d); setProgress(c / d); } }}
-          onEnded={() => {
-            // Auto-advance to next episode of same series; if locked,
-            // onEpisode opens the unlock sheet. Guard double-fire.
-            if (endedRef.current === episode) return;
-            endedRef.current = episode;
-            if (episode < s.episodes.length) props.onEpisode(episode + 1);
-          }} />
-      )}
-      <div className="shade" />
       <div className="player-top ui-fade">
         <button className="icon-btn" onClick={props.onClose} aria-label={L.back}>{Icon.back}</button>
         <button className="icon-btn" style={{ marginLeft: "auto" }}
@@ -2107,7 +2119,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 32.0.0 · {L.madeBy}</small>
+          <small>{L.version} 33.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
