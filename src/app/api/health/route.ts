@@ -16,7 +16,7 @@ export async function GET() {
     {
       ok: db === "ok",
       service: "premkotha-website",
-      version: "37.0.0",
+      version: "38.0.0",
       dbMode: dbMode(),
       db,
       dbMs: Date.now() - started,
