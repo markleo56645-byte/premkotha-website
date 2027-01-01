@@ -753,6 +753,56 @@ function InstallBanner({ lang, showToast }: { lang: Lang; showToast: (m: string)
 }
 
 /* ================= Home feed ================= */
+/* v34: ONE shared vertical pager — For You and series player use the
+   exact same component, classes and gesture code (Mark: same same). */
+function VerticalPager(props: {
+  active: number; count: number; onChange: (idx: number) => void;
+  children: React.ReactNode;
+}) {
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{ y: number; t: number; id: number } | null>(null);
+  const wheelLockRef = useRef(0);
+  function go(dir: number) {
+    props.onChange(Math.max(0, Math.min(props.count - 1, props.active + dir)));
+  }
+  function onPointerDown(e: React.PointerEvent) {
+    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    dragRef.current = { y: e.clientY, t: Date.now(), id: e.pointerId };
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
+    let dy = e.clientY - d.y;
+    if ((props.active === 0 && dy > 0) || (props.active >= props.count - 1 && dy < 0)) dy *= 0.35;
+    if (Math.abs(dy) > 4) setDragging(true);
+    setDragY(dy);
+  }
+  function endDrag(e: React.PointerEvent) {
+    const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    const dy = e.clientY - d.y;
+    const dt = Math.max(1, Date.now() - d.t);
+    const velocity = Math.abs(dy) / dt;
+    setDragging(false); setDragY(0);
+    if (Math.abs(dy) > 60 || (Math.abs(dy) > 30 && velocity > 0.5)) go(dy < 0 ? 1 : -1);
+  }
+  function onWheel(e: React.WheelEvent) {
+    const now = Date.now();
+    if (now - wheelLockRef.current < 700 || Math.abs(e.deltaY) < 24) return;
+    wheelLockRef.current = now;
+    go(e.deltaY > 0 ? 1 : -1);
+  }
+  return (
+    <div className="feed" onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+      onPointerUp={endDrag} onPointerCancel={endDrag} onWheel={onWheel}>
+      <div className={`feed-track${dragging ? " dragging" : ""}`}
+        style={{ transform: `translateY(calc(${-props.active * 100}% + ${dragY}px))` }}>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
 function HomeFeed(props: {
   series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>;
   user: UserState | null;
@@ -768,7 +818,6 @@ function HomeFeed(props: {
   contentPref: ContentPref; catalogueEmpty: boolean; onShowAll: () => void;
 }) {
   const { series, lang, L, user } = props;
-  const feedRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const uiHidden = props.uiHidden;
@@ -834,44 +883,7 @@ function HomeFeed(props: {
     }, 280);
   }
 
-  // v32 transform pager: no native scroll (Mark: still glitchy).
-  // Track follows the finger via translateY, release snaps exactly
-  // one slide. Buttons/seek excluded so taps still work.
-  const [dragY, setDragY] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const dragRef = useRef<{ y: number; t: number; id: number } | null>(null);
-  const wheelLockRef = useRef(0);
-  function goSlide(dir: number) {
-    setActive((a) => Math.max(0, Math.min(feedSlides.length - 1, a + dir)));
-  }
-  function onFeedPointerDown(e: React.PointerEvent) {
-    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
-    dragRef.current = { y: e.clientY, t: Date.now(), id: e.pointerId };
-  }
-  function onFeedPointerMove(e: React.PointerEvent) {
-    const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
-    let dy = e.clientY - d.y;
-    if ((active === 0 && dy > 0) || (active >= feedSlides.length - 1 && dy < 0)) dy *= 0.35;
-    if (Math.abs(dy) > 4) setDragging(true);
-    setDragY(dy);
-  }
-  function endFeedDrag(e: React.PointerEvent) {
-    const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
-    dragRef.current = null;
-    const dy = e.clientY - d.y;
-    const dt = Math.max(1, Date.now() - d.t);
-    const velocity = Math.abs(dy) / dt;
-    setDragging(false); setDragY(0);
-    if (Math.abs(dy) > 60 || (Math.abs(dy) > 30 && velocity > 0.5)) goSlide(dy < 0 ? 1 : -1);
-  }
-  function onFeedWheel(e: React.WheelEvent) {
-    const now = Date.now();
-    if (now - wheelLockRef.current < 700 || Math.abs(e.deltaY) < 24) return;
-    wheelLockRef.current = now;
-    goSlide(e.deltaY > 0 ? 1 : -1);
-  }
-
-  useEffect(() => { setActive(0); setDragY(0); setDragging(false); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
+  useEffect(() => { setActive(0); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
   useEffect(() => { props.setUiHidden(false); }, [active]);
   // Mark rule: For You mixes episodes from different series (like real
   // apps); inside a series player only that series' episodes play in
@@ -921,10 +933,7 @@ function HomeFeed(props: {
         </span>
       </div>
 
-      <div className="feed" ref={feedRef} onPointerDown={onFeedPointerDown} onPointerMove={onFeedPointerMove}
-        onPointerUp={endFeedDrag} onPointerCancel={endFeedDrag} onWheel={onFeedWheel}>
-        <div className={`feed-track${dragging ? " dragging" : ""}`}
-          style={{ transform: `translateY(calc(${-active * 100}% + ${dragY}px))` }}>
+      <VerticalPager active={active} count={feedSlides.length} onChange={setActive}>
         {feedSlides.map(({ s, epData }, idx) => {
           if (Math.abs(idx - active) > 2) {
             return <section className="slide" key={`${s.id}:${epData.n}`} data-idx={idx} aria-hidden />;
@@ -1015,8 +1024,7 @@ function HomeFeed(props: {
             </div>
           )
         )}
-        </div>
-      </div>
+      </VerticalPager>
     </div>
   );
 }
@@ -1380,11 +1388,6 @@ function Player(props: {
   const [retryKey, setRetryKey] = useState(0);
   const [uiHidden, setUiHidden] = useState(false);
   const tapRef = useRef<{ x: number; y: number; t: number; onControl: boolean; swiped: boolean } | null>(null);
-  // v33: same transform pager as For You (Mark) — finger-follow drag,
-  // release snaps exactly one episode, no native scroll.
-  const [dragY, setDragY] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const wheelLockRef = useRef(0);
   const lastTapRef = useRef(0);
   const [seekFlash, setSeekFlash] = useState<{ side: "left" | "right"; label: string; key: number } | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -1405,37 +1408,14 @@ function Player(props: {
   // Fire the swipe during the move (not only on release): browsers can
   // cancel pointerup, and starting on rail/buttons must not block it.
   // Only the seek slider is excluded so scrubbing still works.
-  function onPlayerPointerMove(e: React.PointerEvent) {
-    const start = tapRef.current;
-    if (!start || start.onControl) return;
-    let dy = e.clientY - start.y;
-    const dx = e.clientX - start.x;
-    if (Math.abs(dx) > Math.abs(dy)) dy = 0;
-    if ((episode <= 1 && dy > 0) || (episode >= s.episodes.length && dy < 0)) dy *= 0.35;
-    if (Math.abs(dy) > 4) setDragging(true);
-    setDragY(dy);
-  }
-  function onPlayerWheel(e: React.WheelEvent) {
-    if ((e.target as HTMLElement).closest("input")) return;
-    const now = Date.now();
-    if (now - wheelLockRef.current < 700 || Math.abs(e.deltaY) < 30) return;
-    wheelLockRef.current = now;
-    goEpisode(e.deltaY > 0 ? 1 : -1);
-  }
   function onPlayerPointerUp(e: React.PointerEvent) {
     const start = tapRef.current;
     tapRef.current = null;
     if (!start) return;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
     const dy = e.clientY - start.y;
-    const dt = Math.max(1, Date.now() - start.t);
-    setDragging(false); setDragY(0);
-    // Release snaps exactly one episode (locked next opens unlock sheet).
-    if (!start.onControl && Math.abs(dy) > Math.abs(e.clientX - start.x)
-        && (Math.abs(dy) > 60 || (Math.abs(dy) > 30 && Math.abs(dy) / dt > 0.5))) {
-      goEpisode(dy < 0 ? 1 : -1);
-      return;
-    }
+    void dy;
+    // Swipe itself is handled by the shared VerticalPager (same as For You).
     if (start.onControl) return;
     if (moved > 12 || Date.now() - start.t > 600) return;
     const now = Date.now();
@@ -1511,12 +1491,15 @@ function Player(props: {
   };
 
   return (
-    <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerMove={onPlayerPointerMove} onPointerUp={onPlayerPointerUp} onPointerCancel={() => { tapRef.current = null; setDragging(false); setDragY(0); }} onWheel={onPlayerWheel}>
-      <div className={`player-track${dragging ? " dragging" : ""}`}
-        style={{ transform: `translateY(calc(${-(episode - 1) * 100}% + ${dragY}px))` }}>
-        {s.episodes.map((epData, idx) => (
-          <section className="player-slide" key={epData.n} aria-hidden={idx !== episode - 1}>
-            {Math.abs(idx - (episode - 1)) <= 2 && (
+    <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerUp={onPlayerPointerUp} onPointerCancel={() => { tapRef.current = null; }}>
+      <VerticalPager active={episode - 1} count={s.episodes.length} onChange={(idx) => props.onEpisode(idx + 1)}>
+        {s.episodes.map((epData, idx) => {
+          if (Math.abs(idx - (episode - 1)) > 2) {
+            return <section className="slide" key={epData.n} aria-hidden />;
+          }
+          return (
+          <section className="slide" key={epData.n} aria-hidden={idx !== episode - 1}>
+            {(
               <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
                 {s.posterUrl && <img className="poster-img" src={s.posterUrl} alt="" width={720} height={960} loading="lazy" decoding="async" />}
               </div>
@@ -1536,8 +1519,9 @@ function Player(props: {
             )}
             <div className="shade" />
           </section>
-        ))}
-      </div>
+          );
+        })}
+      </VerticalPager>
       <div className="player-top ui-fade">
         <button className="icon-btn" onClick={props.onClose} aria-label={L.back}>{Icon.back}</button>
         <button className="icon-btn" style={{ marginLeft: "auto" }}
@@ -2119,7 +2103,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 33.0.0 · {L.madeBy}</small>
+          <small>{L.version} 34.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
