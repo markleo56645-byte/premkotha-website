@@ -1304,3 +1304,10 @@ button,a{-webkit-tap-highlight-color:transparent}
 /* v29: series player swipe must not be stolen by page scroll/pull-refresh */
 .player{touch-action:none;overscroll-behavior:none}
 .player .seek{touch-action:pan-x}
+
+/* v30: For You seek bar + series name, player seek always updates */
+.feed-seek-row{position:absolute;left:12px;right:76px;bottom:18px;z-index:32;display:flex;align-items:center;gap:8px}
+.feed-seek-row .seek{flex:1;height:28px;accent-color:var(--pink);cursor:pointer;background:transparent;touch-action:pan-x}
+.feed-series-name{position:absolute;left:12px;bottom:56px;z-index:32;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;font-size:13px;font-weight:700;text-align:left;text-shadow:0 1px 6px rgba(0,0,0,.9),0 2px 14px rgba(0,0,0,.6);background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:6px 12px;backdrop-filter:blur(6px)}
+.feed-wrap.ui-hidden .feed-seek-row,.feed-wrap.ui-hidden .feed-series-name{opacity:0;visibility:hidden;pointer-events:none}
+.watch-now-pill{bottom:96px}
