@@ -834,33 +834,21 @@ function HomeFeed(props: {
     }, 280);
   }
 
-  // Settle exactly on one slide: no overshoot past the next video.
-  const settleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // v31 smooth swipe: native mandatory snap alone settles on one slide.
+  // The old settle timer called scrollTo(smooth) mid-snap, fighting the
+  // browser snap animation -> glitch/duplicate/jump (Mark video).
+  // Active slide from scroll position (rAF-throttled), no IO churn.
+  const scrollRafRef = useRef(0);
   function onFeedScroll() {
-    const el = feedRef.current; if (!el) return;
-    if (settleRef.current) clearTimeout(settleRef.current);
-    settleRef.current = setTimeout(() => {
-      const h = el.clientHeight; if (!h) return;
-      const target = Math.round(el.scrollTop / h) * h;
-      if (Math.abs(el.scrollTop - target) > 2) el.scrollTo({ top: target, behavior: "smooth" });
-    }, 120);
+    if (scrollRafRef.current) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0;
+      const el = feedRef.current; if (!el || !el.clientHeight) return;
+      const idx = Math.round(el.scrollTop / el.clientHeight);
+      setActive((a) => (a === idx ? a : idx));
+    });
   }
 
-  // Only the visible slide loads/plays video (saves data + battery,
-  // like real drama apps); the rest show their poster.
-  useEffect(() => {
-    const root = feedRef.current;
-    if (!root) return;
-    const slides = root.querySelectorAll(".slide");
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => {
-        if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.idx || 0));
-      }),
-      { root, threshold: 0.6 }
-    );
-    slides.forEach((s) => io.observe(s));
-    return () => io.disconnect();
-  }, [series]);
   useEffect(() => { setActive(0); feedRef.current?.scrollTo({ top: 0 }); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
   useEffect(() => { props.setUiHidden(false); }, [active]);
   // Mark rule: For You mixes episodes from different series (like real
@@ -894,7 +882,7 @@ function HomeFeed(props: {
     }
     return out;
   }, [series]);
-  useEffect(() => () => { if (settleRef.current) clearTimeout(settleRef.current); }, []);
+  useEffect(() => () => { if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current); }, []);
 
   return (
     <div className={`feed-wrap${uiHidden ? " ui-hidden" : ""}`} style={{ position: "relative", flex: 1, overflow: "hidden" }}>
@@ -914,6 +902,9 @@ function HomeFeed(props: {
 
       <div className="feed" ref={feedRef} onScroll={onFeedScroll}>
         {feedSlides.map(({ s, epData }, idx) => {
+          if (Math.abs(idx - active) > 2) {
+            return <section className="slide" key={`${s.id}:${epData.n}`} data-idx={idx} aria-hidden />;
+          }
           const ep = epData.n;
           const liked = user?.likedSeries.includes(s.id);
           const saved = user?.savedSeries.includes(s.id);
@@ -2091,7 +2082,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 30.0.0 · {L.madeBy}</small>
+          <small>{L.version} 31.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
