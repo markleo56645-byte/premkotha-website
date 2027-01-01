@@ -2,7 +2,7 @@
    Rules: never cache /api or /admin (login, coin, VIP stay live);
    HTML/navigation network-first with no-store (never a stale shell);
    hashed Next.js assets cache-first; posters/icons cache-first. */
-const VERSION = "premkotha-v36";
+const VERSION = "premkotha-v37";
 const STATIC_CACHE = VERSION + "-static";
 const IMAGE_CACHE = VERSION + "-images";
 const PAGE_CACHE = VERSION + "-pages";
@@ -30,7 +30,33 @@ self.addEventListener("message", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (e.request.method !== "GET") return;
+  // v37: Cloudinary POSTER images cache-first (repeat opens / tab
+  // switches fetch no poster bytes). Video (/video/upload/) is never
+  // cached — streaming stays live and storage stays small.
+  if (url.hostname === "res.cloudinary.com" && url.pathname.includes("/image/upload/")) {
+    e.respondWith(
+      caches.match(e.request, { cacheName: IMAGE_CACHE }).then(
+        (hit) =>
+          hit ||
+          fetch(e.request).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(IMAGE_CACHE).then(async (c) => {
+                await c.put(e.request, copy);
+                const keys = await c.keys();
+                // Cap the poster cache (~150 posters) so it never
+                // grows without bound as more series are added.
+                for (let i = 0; i < keys.length - 150; i++) await c.delete(keys[i]);
+              });
+            }
+            return res;
+          })
+      )
+    );
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin")) return;
 
   // HTML / navigation: always network-first, bypassing HTTP cache, so a
