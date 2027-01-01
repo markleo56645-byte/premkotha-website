@@ -1287,3 +1287,16 @@ button,a{-webkit-tap-highlight-color:transparent}
 .search input{height:24px;line-height:24px;padding:0;color:var(--text)}
 
 .seek-time{font-size:11px;color:#fff;min-width:32px;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+
+/* v27: visible right rail (For You + player), double-tap seek flash */
+.rail,.rail-v10{z-index:30;pointer-events:auto;bottom:72px}
+.rail .ic{width:40px;height:40px;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px)}
+.rail .ic svg{width:24px;height:24px}
+.player-rail{position:absolute;right:5px;bottom:84px}
+.player.ui-hidden .player-rail{transform:translateX(18px)}
+.seek-flash{position:absolute;top:50%;transform:translateY(-50%);z-index:35;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;font-weight:800;font-size:15px;text-shadow:0 2px 10px rgba(0,0,0,.9);background:rgba(0,0,0,.38);border-radius:50%;width:84px;height:84px;justify-content:center;pointer-events:none;animation:seekFlash .65s ease forwards}
+.seek-flash span{font-size:26px;line-height:1}
+.seek-flash-left{left:8%}
+.seek-flash-right{right:8%}
+@keyframes seekFlash{0%{opacity:0;scale:.8}25%{opacity:1;scale:1}100%{opacity:0;scale:1.08}}
+.seek-play{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:12px}
