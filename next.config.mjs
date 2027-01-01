@@ -55,6 +55,19 @@ const nextConfig = {
         headers: [{ key: "Cache-Control", value: "private, no-cache, must-revalidate" }],
       },
       {
+        // Per-viewer API payloads (coins/unlocked URLs): never cache.
+        source: "/api/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Vary", value: "Cookie" },
+        ],
+      },
+      {
+        // Hashed build assets are immutable by name.
+        source: "/_next/static/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/ads.txt",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
       },
