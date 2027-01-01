@@ -14,7 +14,11 @@ export async function GET(req: Request) {
   return NextResponse.json({
     series: db.series,
     payments: db.payments,
-    settings: db.settings,
+    settings: {
+      ...db.settings,
+      cloudinaryCloudName: db.settings.cloudinaryCloudName || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_CLOUD_NAME || "",
+      cloudinaryUploadPreset: db.settings.cloudinaryUploadPreset || process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || process.env.CLOUDINARY_UPLOAD_PRESET || "",
+    },
     dbMode: dbMode(),
     users: db.accounts.map((a) => ({
       id: a.id, email: a.email, name: a.name, createdAt: a.createdAt,
@@ -124,6 +128,8 @@ export async function PATCH(req: Request) {
     if (s.appVersionCode !== undefined) db.settings.appVersionCode = Math.max(0, Math.floor(Number(s.appVersionCode) || 0));
     if (s.appVersionName !== undefined) db.settings.appVersionName = String(s.appVersionName).trim().slice(0, 20);
     if (s.appDownloadUrl !== undefined) db.settings.appDownloadUrl = String(s.appDownloadUrl).trim().slice(0, 500);
+    if (s.cloudinaryCloudName !== undefined) db.settings.cloudinaryCloudName = String(s.cloudinaryCloudName).trim().slice(0, 100);
+    if (s.cloudinaryUploadPreset !== undefined) db.settings.cloudinaryUploadPreset = String(s.cloudinaryUploadPreset).trim().slice(0, 100);
     if (Array.isArray(s.checkinRewards)) {
       db.settings.checkinRewards = s.checkinRewards.slice(0, 7).map((n: unknown) => Math.max(0, Number(n) || 0));
     }
