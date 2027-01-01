@@ -791,6 +791,7 @@ function HomeFeed(props: {
     if (!start) return;
     if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    const dy = e.clientY - start.y;
     if (moved > 12 || Date.now() - start.t > 600) return;
     if (feedMuted) { setFeedSound(false); props.setUiHidden(false); return; }
     props.setUiHidden(!uiHidden);
@@ -1306,6 +1307,7 @@ function Player(props: {
   const flashTimerRef = useRef<number | null>(null);
   const uiTimerRef = useRef<number | null>(null);
   const lastTimeRef = useRef(-1);
+  const endedRef = useRef(0);
   // Single tap toggles all options (or unmutes first); double tap
   // right side +10s, left side -10s, with a brief indicator.
   function onPlayerPointerDown(e: React.PointerEvent) {
@@ -1317,6 +1319,14 @@ function Player(props: {
     if (!start) return;
     if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    const dy = e.clientY - start.y;
+    // Swipe up = next episode of this series, swipe down = previous.
+    // Locked next episode opens the unlock sheet via onEpisode.
+    if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(e.clientX - start.x)) {
+      if (dy < 0 && episode < s.episodes.length) props.onEpisode(episode + 1);
+      else if (dy > 0 && episode > 1) props.onEpisode(episode - 1);
+      return;
+    }
     if (moved > 12 || Date.now() - start.t > 600) return;
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
@@ -1397,10 +1407,11 @@ function Player(props: {
             setCur(c); setDur(d); if (d) setProgress(c / d);
           }}
           onEnded={() => {
-            const v = videoRef.current;
-            // Only auto-advance after a real play-through (not on load error).
-            if (v && Number.isFinite(v.duration) && v.currentTime > 1 &&
-                episode < s.episodes.length) props.onEpisode(episode + 1);
+            // Auto-advance to next episode of same series; if locked,
+            // onEpisode opens the unlock sheet. Guard double-fire.
+            if (endedRef.current === episode) return;
+            endedRef.current = episode;
+            if (episode < s.episodes.length) props.onEpisode(episode + 1);
           }} />
       )}
       <div className="shade" />
@@ -1982,7 +1993,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 27.0.0 · {L.madeBy}</small>
+          <small>{L.version} 28.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
