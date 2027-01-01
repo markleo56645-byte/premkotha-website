@@ -1,6 +1,7 @@
 import type { Db, Episode, Series, UserState } from "./types";
 import { defaultSettings } from "./types";
 import { drama2Series } from "./drama2";
+import { drama4Series } from "./drama4";
 
 /** Idempotent migration (v23): ensure Mark's real drama2 series exists in
  *  an already-seeded DB. Inserts at front if missing; if present, refreshes
@@ -14,9 +15,21 @@ export function removeFakeSeries(db: Db): void {
 }
 export function ensureRealSeries(db: Db): void {
   removeFakeSeries(db);
-  const i = db.series.findIndex((x) => x.id === "drama2");
-  if (i === -1) db.series.unshift(drama2Series());
-  else db.series[i] = drama2Series(db.series[i]);
+  // Real series newest-first. Each is inserted at the front only when
+  // missing; when present it is refreshed in place by its factory, which
+  // preserves counters. v38 (Mark, 2027-01-01): drama4 is added, and
+  // drama2 stays published/live with its Bangla title/hook and poster-v3
+  // refreshed onto the existing DB row. No other series, account,
+  // payment or setting is touched.
+  const real: { id: string; make: (existing?: Series) => Series }[] = [
+    { id: "drama4", make: drama4Series },
+    { id: "drama2", make: drama2Series },
+  ];
+  for (const { id, make } of [...real].reverse()) {
+    const i = db.series.findIndex((x) => x.id === id);
+    if (i === -1) db.series.unshift(make());
+    else db.series[i] = make(db.series[i]);
+  }
 }
 
 /**
@@ -79,7 +92,7 @@ function s(partial: Omit<Series, "episodes"> & { episodeCount: number; seedOffse
 
 export function seedDb(): Db {
   return {
-    series: [drama2Series()],
+    series: [drama4Series(), drama2Series()],
     settings: defaultSettings(),
     accounts: [],
     guests: {},

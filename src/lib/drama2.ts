@@ -1,10 +1,11 @@
 import type { Series } from "./types";
 
-/** Mark's second drama (approved for release 2027-01-01): 114 x ~90s
- *  episodes on Cloudinary (cloud yymgvryx). Bangla subtitles burned in
- *  (verified from frames), delivery-uniform heroine. Neutral title
- *  until Mark names it — rename in admin anytime. */
-export const DRAMA2_POSTER = "https://res.cloudinary.com/yymgvryx/image/upload/v1798796914/premkotha/drama2/poster.jpg";
+/** Mark's first released drama (approved 2027-01-01): 114 x ~90s
+ *  episodes on Cloudinary (cloud yymgvryx). Bangla subtitles burned in,
+ *  delivery-uniform heroine. Bangla title + designed poster set by Mark
+ *  2027-01-01 (v38); title/hook/poster refresh on load, counters kept,
+ *  stays published/live. */
+export const DRAMA2_POSTER = "https://res.cloudinary.com/yymgvryx/image/upload/v1798814562/premkotha/drama2/poster-v3.jpg";
 export const DRAMA2_EPISODES: { n: number; videoUrl: string; durationSec: number }[] = [
   { n: 1, videoUrl: "https://res.cloudinary.com/yymgvryx/video/upload/v1798796729/premkotha/drama2/ep001.mp4", durationSec: 90 },
   { n: 2, videoUrl: "https://res.cloudinary.com/yymgvryx/video/upload/v1798796738/premkotha/drama2/ep002.mp4", durationSec: 90 },
@@ -125,10 +126,10 @@ export const DRAMA2_EPISODES: { n: number; videoUrl: string; durationSec: number
 export function drama2Series(existing?: Series): Series {
   return {
     id: "drama2",
-    titleBn: "PremKotha Original 1",
-    titleHi: "PremKotha Original 1",
-    hookBn: "ডেলিভারি মেয়েটির জীবনে হঠাৎ আসে এক রহস্যময় মোড়!",
-    hookHi: "डिलीवरी वाली लड़की की ज़िंदगी में अचानक आता है एक रहस्यमय मोड़!",
+    titleBn: "ডেলিভারি মেয়েটির প্রেমে CEO",
+    titleHi: "ডেলিভারি মেয়েটির প্রেমে CEO",
+    hookBn: "ডেলিভারি মেয়েটির প্রেমে পড়লো ধনী CEO — ভালোবাসা কি সব বাধা পেরোবে?",
+    hookHi: "डिलीवरी वाली लड़की से प्यार कर बैठा अमीर CEO — क्या प्यार हर बाधा पार करेगा?",
     genreBn: "প্রেম", genreHi: "प्रेम", lang: "bn",
     posterGradient: "linear-gradient(160deg,#101d36 0%,#1d4ed8 55%,#db2777 100%)",
     posterUrl: DRAMA2_POSTER,
