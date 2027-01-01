@@ -1332,3 +1332,13 @@ button,a{-webkit-tap-highlight-color:transparent}
 .player-mid{position:absolute;inset:0;z-index:4;display:grid;place-items:center;pointer-events:none}
 .player-mid button{pointer-events:auto}
 .player-bottom{position:absolute;left:0;right:0;bottom:0;z-index:5}
+
+/* v35: shared draggable seek bar (YouTube/TikTok style), inside slide */
+.seek-bar{flex:1;height:32px;position:relative;display:flex;align-items:center;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.seek-track{position:relative;width:100%;height:4px;border-radius:999px;background:rgba(255,255,255,.35);overflow:hidden;transition:height .15s ease}
+.seek-bar.dragging .seek-track{height:7px}
+.seek-fill{height:100%;background:var(--pink);border-radius:999px}
+.seek-thumb{position:absolute;top:50%;width:13px;height:13px;border-radius:50%;background:var(--pink);transform:translate(-50%,-50%);box-shadow:0 1px 6px rgba(0,0,0,.6);transition:width .15s ease,height .15s ease;pointer-events:none}
+.seek-bar.dragging .seek-thumb{width:19px;height:19px}
+.seek-preview{position:absolute;bottom:38px;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;font-size:13px;font-weight:700;padding:5px 10px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.player.ui-hidden .feed-seek-row{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(16px)}
