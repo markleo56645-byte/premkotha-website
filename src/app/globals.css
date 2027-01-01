@@ -1316,3 +1316,10 @@ button,a{-webkit-tap-highlight-color:transparent}
 .slide{transform:translateZ(0);backface-visibility:hidden}
 .feed{scroll-snap-type:y mandatory}
 .rail .ic,.feed-series-name{backdrop-filter:none}
+
+/* v32 transform pager (no native scroll) */
+.feed{overflow:hidden;touch-action:none;scroll-snap-type:none;overscroll-behavior:none}
+.feed-track{height:100%;will-change:transform;transition:transform .34s cubic-bezier(.22,.61,.36,1)}
+.feed-track.dragging{transition:none}
+.feed .slide{height:100%;scroll-snap-align:none;scroll-snap-stop:normal}
+@media(prefers-reduced-motion:reduce){.feed-track{transition:none}}
