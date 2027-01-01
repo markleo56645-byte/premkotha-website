@@ -25,5 +25,5 @@
     "lint": "next lint",
     "start": "next start -p ${PORT:-3000}"
   },
-  "version": "33.0.0"
+  "version": "34.0.0"
 }
