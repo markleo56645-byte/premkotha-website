@@ -1323,3 +1323,12 @@ button,a{-webkit-tap-highlight-color:transparent}
 .feed-track.dragging{transition:none}
 .feed .slide{height:100%;scroll-snap-align:none;scroll-snap-stop:normal}
 @media(prefers-reduced-motion:reduce){.feed-track{transition:none}}
+
+/* v33: series player same transform pager as For You */
+.player{overflow:hidden}
+.player-track{position:absolute;inset:0;height:100%;will-change:transform;transition:transform .34s cubic-bezier(.22,.61,.36,1)}
+.player-track.dragging{transition:none}
+.player-slide{position:relative;height:100%;overflow:hidden;transform:translateZ(0);backface-visibility:hidden}
+.player-slide video,.player-slide .poster-fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@media(prefers-reduced-motion:reduce){.player-track{transition:none}}
+.player-bottom{position:relative;z-index:5}
