@@ -43,7 +43,8 @@ export async function GET(req: Request) {
     });
   const res = NextResponse.json({
     series, user: publicUser(actor), vip,
-    settings: db.settings,
+    // Cloudinary upload preset is admin-only; never expose it publicly.
+    settings: { ...db.settings, cloudinaryCloudName: "", cloudinaryUploadPreset: "" },
     googleEnabled: googleEnabled(),
     dbMode: dbMode(),
   });
