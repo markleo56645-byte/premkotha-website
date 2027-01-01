@@ -7,6 +7,8 @@ import { useEffect, useRef } from "react";
  * only the URL comes from the database/API.
  */
 export default function VideoPlayer({
+  // v37: only the active (autoPlay) slide preloads; neighbours that
+  // mount a player without autoplay fetch nothing until played.
   src,
   autoPlay = false,
   muted = false,
@@ -60,8 +62,8 @@ export default function VideoPlayer({
           if (cancelled) return;
           if (!Hls.isSupported()) { onError?.(); return; }
           const inst = new Hls({
-            maxBufferLength: 18, maxMaxBufferLength: 30,
-            backBufferLength: 10, capLevelToPlayerSize: true,
+            maxBufferLength: 12, maxMaxBufferLength: 24,
+            backBufferLength: 6, capLevelToPlayerSize: true,
           });
           hls = inst;
           inst.on(Hls.Events.ERROR, (_e, data) => {
@@ -111,7 +113,7 @@ export default function VideoPlayer({
       muted={muted}
       loop={loop}
       playsInline
-      preload="metadata"
+      preload={autoPlay ? "auto" : "none"}
       onTimeUpdate={(e) => {
         const v = e.currentTarget;
         onTimeUpdate?.(v.currentTime, v.duration || 0);

@@ -20,6 +20,12 @@ function posterSrc(url: string, width: number): string {
   if (/\/image\/upload\/(?:[^/]*,)?(?:w_|f_auto|q_auto)/.test(url)) return url;
   return url.replace("/image/upload/", `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
 }
+/** v37: responsive poster variants — phone picks the smallest that
+ *  still looks sharp instead of one oversized image for every card. */
+function posterSrcSet(url: string, widths: number[]): string | undefined {
+  if (!url.includes("res.cloudinary.com") || !url.includes("/image/upload/")) return undefined;
+  return widths.map((w) => `${posterSrc(url, w)} ${w}w`).join(", ");
+}
 
 /** Viewer state as sent by the API (account or guest). */
 export interface ViewerState {
@@ -47,11 +53,14 @@ const CONTENT_OPTIONS: { code: ContentPref; label: string }[] = [
 ];
 const contentPrefLabel = (pref: ContentPref) =>
   pref === "all" ? "All" : contentLanguageLabel(pref);
-type ApiSeries = Series & {
+/** v37 slim catalogue shape (?slim=1): episodes are {n, videoUrl, locked}
+ *  only — the UI never showed episode titles/subtitles/durations. */
+type ApiSeries = Omit<Series, "episodes" | "views" | "likes" | "published" | "viewDays"> & {
   viewCount: number; viewsToday: number; viewsWeek: number; viewsMonth: number;
-  likeCount: number; saveCount: number;
-  episodes: (Series["episodes"][number] & { locked: boolean })[];
+  likeCount: number; saveCount: number; episodeCount?: number;
+  episodes: { n: number; videoUrl: string; locked: boolean }[];
 };
+type SeriesText = Pick<Series, "lang" | "titleBn" | "titleHi" | "hookBn" | "hookHi" | "genreBn" | "genreHi">;
 const periodViews = (s: ApiSeries, p: RankPeriod) =>
   p === "daily" ? s.viewsToday : p === "weekly" ? s.viewsWeek
   : p === "monthly" ? s.viewsMonth : s.viewCount;
@@ -73,9 +82,9 @@ const byViews = (list: ApiSeries[], p?: RankPeriod) =>
 // Catalogue text stays in the series' own language; UI chrome is English.
 // Hindi series show their Hindi fields; every other language shows the
 // main (titleBn/hookBn) fields admin entered for it.
-const title = (s: Series, _lang?: Lang) =>
+const title = (s: SeriesText, _lang?: Lang) =>
   s.lang === "hi" ? s.titleHi || s.titleBn : s.titleBn || s.titleHi;
-const hook = (s: Series, _lang?: Lang) =>
+const hook = (s: SeriesText, _lang?: Lang) =>
   s.lang === "hi" ? s.hookHi || s.hookBn : s.hookBn || s.hookHi;
 /** Genre label in English for the UI (catalogue genre stays bn/hi). */
 const GENRE_EN: Record<string, string> = {
@@ -85,7 +94,7 @@ const GENRE_EN: Record<string, string> = {
   "পারিবারিক": "Family", "पारिवारिक": "Family",
   "CEO": "CEO", "ড্রামা": "Drama", "ड्रामा": "Drama",
 };
-const genre = (s: Series, _lang?: Lang) =>
+const genre = (s: SeriesText, _lang?: Lang) =>
   GENRE_EN[s.genreBn] ?? GENRE_EN[s.genreHi] ?? s.genreBn;
 const todayDhakaClient = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
@@ -135,14 +144,14 @@ export default function PremKothaApp() {
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 45000);
     try {
-      const res = await fetch("/api/catalog", { signal: ctrl.signal, cache: "no-store" });
+      const res = await fetch("/api/catalog?slim=1", { signal: ctrl.signal, cache: "no-store" });
       if (!res.ok) throw new Error("catalog failed");
       const data = await res.json();
-      try { sessionStorage.setItem("pk-catalog-v36", JSON.stringify({ t: Date.now(), data })); } catch {}
+      try { sessionStorage.setItem("pk-catalog-v37", JSON.stringify({ t: Date.now(), data })); } catch {}
       setAllSeries(data.series ?? []);
       setUser(data.user ?? null);
       setVip(!!data.vip);
-      if (data.settings) setSettings(data.settings);
+      if (data.settings) setSettings({ ...defaultSettings(), ...data.settings });
       setGoogleEnabled(!!data.googleEnabled);
       setLoadError(false);
     } catch {
@@ -158,14 +167,14 @@ export default function PremKothaApp() {
     // v36: instant repeat opens — paint the last catalogue from this tab
     // session immediately, then refresh from the server in background.
     try {
-      const raw = sessionStorage.getItem("pk-catalog-v36");
+      const raw = sessionStorage.getItem("pk-catalog-v37");
       if (raw) {
         const cached = JSON.parse(raw);
         if (cached?.data && Date.now() - cached.t < 10 * 60 * 1000) {
           setAllSeries(cached.data.series ?? []);
           setUser(cached.data.user ?? null);
           setVip(!!cached.data.vip);
-          if (cached.data.settings) setSettings(cached.data.settings);
+          if (cached.data.settings) setSettings({ ...defaultSettings(), ...cached.data.settings });
           setGoogleEnabled(!!cached.data.googleEnabled);
           setLoading(false);
         }
@@ -654,8 +663,10 @@ function SearchOverlay(props: {
   const { series, lang, L } = props;
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<"all" | "bangla" | "hindi" | "drama" | "mystery">("all");
+  const [visible, setVisible] = useState(30);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { inputRef.current?.focus(); }, []);
+  useEffect(() => { setVisible(30); }, [query, chip]);
   const q = query.trim().toLowerCase();
   const chipFiltered = series.filter((s) =>
     chip === "all" || chip === "drama" ? true
@@ -699,11 +710,15 @@ function SearchOverlay(props: {
               ? <LanguageEmpty pref={props.contentPref} L={L} onShowAll={props.onShowAll} />
               : <div className="empty-state">{L.emptySearch}</div>)
           : (
+            <>
             <div className="grid">
-              {results.map((s) => (
+              {results.slice(0, visible).map((s) => (
                 <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
               ))}
             </div>
+            <ShowMore total={results.length} visible={visible}
+              onMore={() => setVisible((v) => v + 30)} />
+            </>
           )}
       </div>
     </div>
@@ -935,6 +950,9 @@ function HomeFeed(props: {
 }) {
   const { series, lang, L, user } = props;
   const [active, setActive] = useState(0);
+  // v37: feed renders in pages of slides (extends as viewer nears the
+  // end) so 100s of episodes across many series never build one huge list.
+  const [feedLimit, setFeedLimit] = useState(90);
   const tapRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const uiHidden = props.uiHidden;
   // For You sound: try with sound, browser may force muted autoplay;
@@ -985,7 +1003,7 @@ function HomeFeed(props: {
     }, 280);
   }
 
-  useEffect(() => { setActive(0); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
+  useEffect(() => { setActive(0); setFeedLimit(90); props.setUiHidden(false); }, [props.feedMode, lang, props.contentPref]);
   useEffect(() => { props.setUiHidden(false); }, [active]);
   // Mark rule: For You mixes episodes from different series (like real
   // apps); inside a series player only that series' episodes play in
@@ -1018,6 +1036,15 @@ function HomeFeed(props: {
     }
     return out;
   }, [series]);
+  const visibleSlides = feedSlides.slice(0, feedLimit);
+  useEffect(() => {
+    if (active > feedLimit - 15 && feedLimit < feedSlides.length) {
+      setFeedLimit((v) => v + 90);
+    }
+  }, [active, feedLimit, feedSlides.length]);
+  // Only active ±2 slides exist in the DOM; spacers keep pager geometry.
+  const feedStart = Math.max(0, active - 2);
+  const feedEnd = Math.min(visibleSlides.length, active + 3);
 
   return (
     <div className={`feed-wrap${uiHidden ? " ui-hidden" : ""}`} style={{ position: "relative", flex: 1, overflow: "hidden" }}>
@@ -1035,18 +1062,17 @@ function HomeFeed(props: {
         </span>
       </div>
 
-      <VerticalPager active={active} count={feedSlides.length} onChange={setActive}>
-        {feedSlides.map(({ s, epData }, idx) => {
-          if (Math.abs(idx - active) > 2) {
-            return <section className="slide" key={`${s.id}:${epData.n}`} data-idx={idx} aria-hidden />;
-          }
+      <VerticalPager active={active} count={visibleSlides.length} onChange={setActive}>
+        {feedStart > 0 && <div aria-hidden style={{ height: `${feedStart * 100}%` }} />}
+        {visibleSlides.slice(feedStart, feedEnd).map(({ s, epData }, wi) => {
+          const idx = feedStart + wi;
           const ep = epData.n;
           const liked = user?.likedSeries.includes(s.id);
           const saved = user?.savedSeries.includes(s.id);
           return (
             <section className="slide" key={`${s.id}:${ep}`} data-idx={idx} onPointerDown={onSlidePointerDown} onPointerUp={onSlidePointerUp}>
               <div className="poster-fill" style={{ background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+                {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} srcSet={posterSrcSet(s.posterUrl, [360, 540])} sizes="(max-width: 600px) 100vw, 430px" alt={title(s, lang)} width={540} height={720} loading="lazy" decoding="async" />}
               </div>
               {idx === active && epData?.videoUrl && (
                 <VideoPlayer src={epData.videoUrl} muted={feedMuted} loop autoPlay videoRef={feedVideoRef}
@@ -1099,6 +1125,9 @@ function HomeFeed(props: {
             </section>
           );
         })}
+        {visibleSlides.length > feedEnd && (
+          <div aria-hidden style={{ height: `${(visibleSlides.length - feedEnd) * 100}%` }} />
+        )}
         {series.length === 0 && (
           props.catalogueEmpty && props.contentPref !== "all" ? (
             <LanguageEmpty pref={props.contentPref} L={L} onShowAll={props.onShowAll} />
@@ -1126,7 +1155,7 @@ function PosterCard({ s, lang, L, rank, viewsOverride, onClick }: {
   return (
     <button type="button" className="poster-card" onClick={onClick} aria-label={title(s, lang)}>
       <div className="poster" style={{ background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+        {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 240)} srcSet={posterSrcSet(s.posterUrl, [240, 360])} sizes="(max-width: 600px) 33vw, 140px" alt={title(s, lang)} width={360} height={480} loading="lazy" decoding="async" />}
         <div className="poster-shade" />
         {rank !== undefined && <span className="rank rank-v10">{rank}</span>}
         <span className="poster-views">{Icon.eye(12)} {fmtViews(viewsOverride ?? s.viewCount)}</span>
@@ -1160,10 +1189,10 @@ function BannerCarousel(props: {
             Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
           if (i !== activeRef.current) { activeRef.current = i; setActive(i); }
         }}>
-        {items.map((s) => (
+        {items.map((s, bi) => (
           <div key={s.id} className="banner banner-v10" style={{ background: s.posterGradient }}
             onClick={() => props.onOpenSheet(s)}>
-            {s.posterUrl && <img className="banner-img" src={posterSrc(s.posterUrl, 720)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+            {s.posterUrl && <img className="banner-img" src={posterSrc(s.posterUrl, 640)} srcSet={posterSrcSet(s.posterUrl, [430, 640])} sizes="(max-width: 600px) 100vw, 430px" alt={title(s, lang)} width={640} height={853} loading={bi === 0 ? "eager" : "lazy"} fetchPriority={bi === 0 ? "high" : "low"} decoding="async" />}
             <div className="banner-shade" />
             <span className="banner-views">{Icon.eye(13)} {fmtViews(s.viewCount)}</span>
             <div className="b-title">{title(s, lang)}</div>
@@ -1187,6 +1216,17 @@ function BannerCarousel(props: {
   );
 }
 
+/** v37: grids render one page of posters at a time (more series are
+ *  coming); nothing is removed, the rest loads on tap. */
+function ShowMore(props: { total: number; visible: number; onMore: () => void }) {
+  if (props.total <= props.visible) return null;
+  return (
+    <button type="button" className="show-more-btn" onClick={props.onMore}>
+      Show more ({props.total - props.visible})
+    </button>
+  );
+}
+
 function CategoryGrids(props: {
   series: ApiSeries[]; lang: Lang; L: ReturnType<typeof strings>;
   onOpenSheet: (s: ApiSeries) => void;
@@ -1200,18 +1240,30 @@ function CategoryGrids(props: {
       {genres.map((g) => {
         const items = byViews(series.filter((s) => genre(s) === g));
         if (!items.length) return null;
-        return (
-          <div key={g}>
-            <div className="row-head"><h3>{g}</h3></div>
-            <div className="grid">
-              {items.map((s) => (
-                <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
-              ))}
-            </div>
-          </div>
-        );
+        return <GenreGrid key={g} genreName={g} items={items} lang={lang} L={L}
+          onOpenSheet={props.onOpenSheet} />;
       })}
     </>
+  );
+}
+
+function GenreGrid(props: {
+  genreName: string; items: ApiSeries[]; lang: Lang;
+  L: ReturnType<typeof strings>; onOpenSheet: (s: ApiSeries) => void;
+}) {
+  const [visible, setVisible] = useState(6);
+  return (
+    <div>
+      <div className="row-head"><h3>{props.genreName}</h3></div>
+      <div className="grid">
+        {props.items.slice(0, visible).map((s) => (
+          <PosterCard key={s.id} s={s} lang={props.lang} L={props.L}
+            onClick={() => props.onOpenSheet(s)} />
+        ))}
+      </div>
+      <ShowMore total={props.items.length} visible={visible}
+        onMore={() => setVisible((v) => v + 12)} />
+    </div>
   );
 }
 
@@ -1231,6 +1283,10 @@ function Discover(props: {
     () => byViews(series, period === "categories" ? undefined : period),
     [series, period]);
   const langSeries = (l: ContentLang) => byViews(series.filter((s) => s.lang === l));
+  const PAGE = 18;
+  const [visible, setVisible] = useState(PAGE);
+  useEffect(() => { setVisible(PAGE); }, [sub, period, series]);
+  const more = () => setVisible((v) => v + PAGE);
 
   const subtabs: { id: DiscoverSub; label: string }[] = [
     { id: "popular", label: L.popular },
@@ -1281,7 +1337,7 @@ function Discover(props: {
               </div>
               <div className="row-head"><h3>{L.bestOfDrama}</h3></div>
               <div className="poster-row">
-                {popular.map((s) => (
+                {popular.slice(0, 12).map((s) => (
                   <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
                 ))}
               </div>
@@ -1292,11 +1348,12 @@ function Discover(props: {
         <>
           <div className="row-head row-head-first"><h3>{L.newReleases}</h3></div>
           <div className="grid">
-            {newest.map((s) => (
+            {newest.slice(0, visible).map((s) => (
               <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
             ))}
             {newest.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
           </div>
+          <ShowMore total={newest.length} visible={visible} onMore={more} />
         </>
       ) : sub === "bangla" || sub === "hindi" ? (
         <>
@@ -1305,7 +1362,7 @@ function Discover(props: {
             onOpenSheet={props.onOpenSheet} onWatch={props.onWatch} />
           <div className="row-head"><h3>{sub === "bangla" ? L.banglaShows : L.hindiShows}</h3></div>
           <div className="grid">
-            {langSeries(sub === "bangla" ? "bn" : "hi").map((s) => (
+            {langSeries(sub === "bangla" ? "bn" : "hi").slice(0, visible).map((s) => (
               <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
             ))}
             {langSeries(sub === "bangla" ? "bn" : "hi").length === 0 &&
@@ -1313,6 +1370,8 @@ function Discover(props: {
                 ? <LanguageEmpty pref={sub === "bangla" ? "bn" : "hi"} L={L} onShowAll={props.onShowAll} />
                 : <div className="empty-state">{L.emptySearch}</div>)}
           </div>
+          <ShowMore total={langSeries(sub === "bangla" ? "bn" : "hi").length}
+            visible={visible} onMore={more} />
         </>
       ) : (
         <>
@@ -1321,11 +1380,12 @@ function Discover(props: {
             onOpenSheet={props.onOpenSheet} onWatch={props.onWatch} />
           <div className="row-head"><h3>{L.popularShows}</h3></div>
           <div className="grid">
-            {popular.map((s) => (
+            {popular.slice(0, visible).map((s) => (
               <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
             ))}
             {popular.length === 0 && <div className="empty-state">{L.emptySearch}</div>}
           </div>
+          <ShowMore total={popular.length} visible={visible} onMore={more} />
           <CategoryGrids series={series} lang={lang} L={L} onOpenSheet={props.onOpenSheet} />
         </>
       )}
@@ -1359,7 +1419,7 @@ function SeriesSheet(props: {
         <button className="sheet-close" onClick={props.onClose} aria-label={L.close}>×</button>
         <div className="sheet-head">
           <div className="poster" style={{ background: s.posterGradient }}>
-            {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+            {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 240)} srcSet={posterSrcSet(s.posterUrl, [240, 360])} sizes="(max-width: 600px) 33vw, 140px" alt={title(s, lang)} width={360} height={480} loading="lazy" decoding="async" />}
             <div className="poster-shade" />
             <div className="p-title">{title(s, lang)}</div>
           </div>
@@ -1563,18 +1623,19 @@ function Player(props: {
     return `${m}:${String(ss).padStart(2, "0")}`;
   };
 
+  const epStart = Math.max(0, episode - 3);
+  const epEnd = Math.min(s.episodes.length, episode + 2);
   return (
     <div className={`player${uiHidden ? " ui-hidden" : ""}`} onPointerDown={onPlayerPointerDown} onPointerUp={onPlayerPointerUp} onPointerCancel={() => { tapRef.current = null; }}>
       <VerticalPager active={episode - 1} count={s.episodes.length} onChange={(idx) => props.onEpisode(idx + 1)}>
-        {s.episodes.map((epData, idx) => {
-          if (Math.abs(idx - (episode - 1)) > 2) {
-            return <section className="slide" key={epData.n} aria-hidden />;
-          }
+        {epStart > 0 && <div aria-hidden style={{ height: `${epStart * 100}%` }} />}
+        {s.episodes.slice(epStart, epEnd).map((epData, wi) => {
+          const idx = epStart + wi;
           return (
           <section className="slide" key={epData.n} aria-hidden={idx !== episode - 1}>
             {(
               <div className="poster-fill" style={{ position: "absolute", inset: 0, background: s.posterGradient }}>
-                {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt="" width={720} height={960} loading="lazy" decoding="async" />}
+                {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} srcSet={posterSrcSet(s.posterUrl, [360, 540])} sizes="(max-width: 600px) 100vw, 430px" alt="" width={540} height={720} loading="lazy" decoding="async" />}
               </div>
             )}
             {idx === episode - 1 && src && !videoError && (
@@ -1599,6 +1660,9 @@ function Player(props: {
           </section>
           );
         })}
+        {s.episodes.length > epEnd && (
+          <div aria-hidden style={{ height: `${(s.episodes.length - epEnd) * 100}%` }} />
+        )}
       </VerticalPager>
       <div className="player-top ui-fade">
         <button className="icon-btn" onClick={props.onClose} aria-label={L.back}>{Icon.back}</button>
@@ -1940,6 +2004,8 @@ function MyShows(props: {
   const saved = series.filter((s) => user.savedSeries.includes(s.id));
   // Recommended respects the content-language pick; the viewer's own
   // watching/saved/completed lists above never hide their shows.
+  const [visible, setVisible] = useState(18);
+  useEffect(() => { setVisible(18); }, [tab]);
   const recommended = byViews(props.recommendedSeries.filter((s) =>
     !user.savedSeries.includes(s.id) && !(s.id in user.progress))).slice(0, 6);
 
@@ -1948,7 +2014,7 @@ function MyShows(props: {
       onClick={() => (done ? props.onOpenSheet(s) : props.onWatch(s, ep))}
       aria-label={title(s, lang)}>
       <div className="poster" style={{ background: s.posterGradient }}>
-        {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 360)} alt={title(s, lang)} width={720} height={960} loading="lazy" decoding="async" />}
+        {s.posterUrl && <img className="poster-img" src={posterSrc(s.posterUrl, 240)} srcSet={posterSrcSet(s.posterUrl, [240, 360])} sizes="(max-width: 600px) 33vw, 140px" alt={title(s, lang)} width={360} height={480} loading="lazy" decoding="async" />}
         <div className="poster-shade" />
         {done
           ? <span className="badge vip">{L.finishedBadge}</span>
@@ -1979,7 +2045,7 @@ function MyShows(props: {
       </div>
 
       {tab === "watching" && (continuing.length ? (
-        <div className="grid">{continuing.map((x) => continueCard(x, false))}</div>
+        <><div className="grid">{continuing.slice(0, visible).map((x) => continueCard(x, false))}</div><ShowMore total={continuing.length} visible={visible} onMore={() => setVisible((v) => v + 18)} /></>
       ) : (
         <div className="empty-state">{L.emptyContinue}
           <div style={{ marginTop: 12 }}>
@@ -1989,13 +2055,13 @@ function MyShows(props: {
       ))}
       {tab === "saved" && (saved.length ? (
         <div className="grid">
-          {saved.map((s) => (
+          {saved.slice(0, visible).map((s) => (
             <PosterCard key={s.id} s={s} lang={lang} L={L} onClick={() => props.onOpenSheet(s)} />
           ))}
         </div>
       ) : <div className="empty-state">{L.emptySaved}</div>)}
       {tab === "completed" && (finished.length ? (
-        <div className="grid">{finished.map((x) => continueCard(x, true))}</div>
+        <><div className="grid">{finished.slice(0, visible).map((x) => continueCard(x, true))}</div><ShowMore total={finished.length} visible={visible} onMore={() => setVisible((v) => v + 18)} /></>
       ) : <div className="empty-state">{L.emptyFinished}</div>)}
 
       <div className="row-head"><h3>{L.recommended}</h3></div>
@@ -2162,7 +2228,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 36.0.0 · {L.madeBy}</small>
+          <small>{L.version} 37.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
