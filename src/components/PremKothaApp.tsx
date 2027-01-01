@@ -11,6 +11,7 @@ import {
 } from "@/lib/types";
 import type { ContentLang, Lang, Series, Settings } from "@/lib/types";
 const RewardedAd = dynamic(() => import("./RewardedAd"), { ssr: false });
+function fmtTime(sec:number){if(!Number.isFinite(sec)||sec<0)return "0:00";const m=Math.floor(sec/60),ss=Math.floor(sec%60);return `${m}:${String(ss).padStart(2,"0")}`;}
 
 /** Viewer state as sent by the API (account or guest). */
 export interface ViewerState {
@@ -775,6 +776,23 @@ function HomeFeed(props: {
   // then first tap / sound button unmutes (user gesture allows sound).
   const [feedMuted, setFeedMuted] = useState(false);
   const feedVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [feedCur, setFeedCur] = useState(0);
+  const [feedDur, setFeedDur] = useState(0);
+  const [feedScrub, setFeedScrub] = useState<number | null>(null);
+  const feedLastTapRef = useRef(0);
+  const feedTapTimerRef = useRef<number | null>(null);
+  const [feedFlash, setFeedFlash] = useState<{side:"left"|"right";label:string;key:number}|null>(null);
+  // Poll active feed video so seek bar/time always move (timeupdate alone can stall).
+  useEffect(() => {
+    setFeedCur(0); setFeedDur(0); setFeedScrub(null);
+    const id = window.setInterval(() => {
+      const v = feedVideoRef.current; if (!v) return;
+      if (Number.isFinite(v.duration) && v.duration) setFeedDur(v.duration);
+      setFeedCur(v.currentTime || 0);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [active]);
+  useEffect(() => () => { if (feedTapTimerRef.current) window.clearTimeout(feedTapTimerRef.current); }, []);
   function setFeedSound(m: boolean) {
     setFeedMuted(m);
     const v = feedVideoRef.current;
@@ -793,8 +811,27 @@ function HomeFeed(props: {
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
     const dy = e.clientY - start.y;
     if (moved > 12 || Date.now() - start.t > 600) return;
-    if (feedMuted) { setFeedSound(false); props.setUiHidden(false); return; }
-    props.setUiHidden(!uiHidden);
+    const now = Date.now();
+    if (now - feedLastTapRef.current < 300) {
+      feedLastTapRef.current = 0;
+      if (feedTapTimerRef.current) window.clearTimeout(feedTapTimerRef.current);
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const right = e.clientX > rect.left + rect.width / 2;
+      const v = feedVideoRef.current;
+      if (v && Number.isFinite(v.duration) && v.duration) {
+        v.currentTime = right ? Math.min(v.duration, v.currentTime + 10) : Math.max(0, v.currentTime - 10);
+        setFeedCur(v.currentTime);
+        setFeedFlash({ side: right ? "right" : "left", label: right ? "+10s" : "-10s", key: now });
+        window.setTimeout(() => setFeedFlash(null), 650);
+      }
+      return;
+    }
+    feedLastTapRef.current = now;
+    if (feedTapTimerRef.current) window.clearTimeout(feedTapTimerRef.current);
+    feedTapTimerRef.current = window.setTimeout(() => {
+      if (feedMuted) { setFeedSound(false); props.setUiHidden(false); return; }
+      props.setUiHidden(!uiHidden);
+    }, 280);
   }
 
   // Settle exactly on one slide: no overshoot past the next video.
@@ -919,6 +956,30 @@ function HomeFeed(props: {
                 </button>
               </div>
 
+              {idx === active && feedFlash && (
+                <div key={feedFlash.key} className={`seek-flash seek-flash-${feedFlash.side}`} aria-hidden>
+                  <span>{feedFlash.side === "right" ? "»" : "«"}</span>{feedFlash.label}
+                </div>
+              )}
+              <button type="button" className="feed-series-name ui-fade" onClick={() => props.onWatch(s, ep)}>
+                {title(s, lang)} · {L.episode} {ep}
+              </button>
+              {idx === active && epData?.videoUrl && (
+                <div className="feed-seek-row ui-fade">
+                  <span className="seek-time">{fmtTime(feedScrub !== null && feedDur ? feedScrub * feedDur : feedCur)}</span>
+                  <input type="range" className="seek" min={0} max={1000} aria-label={L.episode}
+                    value={Math.round((feedScrub !== null ? feedScrub : feedDur ? feedCur / feedDur : 0) * 1000)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      const ratio = Number(e.target.value) / 1000;
+                      setFeedScrub(ratio);
+                      const v = feedVideoRef.current;
+                      if (v && Number.isFinite(v.duration) && v.duration) { v.currentTime = ratio * v.duration; setFeedCur(v.currentTime); }
+                    }}
+                    onPointerUp={() => setFeedScrub(null)} onPointerCancel={() => setFeedScrub(null)} />
+                  <span className="seek-time">{fmtTime(feedDur)}</span>
+                </div>
+              )}
               <button type="button" className="watch-now-pill ui-fade" onClick={() => props.onWatch(s, ep)}>
                 {Icon.play(16)} {L.watchNow}
               </button>
@@ -1295,6 +1356,7 @@ function Player(props: {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playingNow, setPlayingNow] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [scrub, setScrub] = useState<number | null>(null);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -1366,6 +1428,7 @@ function Player(props: {
         v.currentTime = right
           ? Math.min(v.duration, v.currentTime + 10)
           : Math.max(0, v.currentTime - 10);
+        setCur(v.currentTime); if (v.duration) setProgress(v.currentTime / v.duration);
         setSeekFlash({ side: right ? "right" : "left", label: right ? "+10s" : "-10s", key: now });
         if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
         flashTimerRef.current = window.setTimeout(() => setSeekFlash(null), 650);
@@ -1391,7 +1454,7 @@ function Player(props: {
   const [src, setSrc] = useState(ep?.videoUrl ?? "");
   useEffect(() => {
     setSrc(ep?.videoUrl ?? "");
-    setProgress(0); setCur(0); setDur(0); setVideoError(false);
+    setProgress(0); setCur(0); setDur(0); setScrub(null); lastTimeRef.current = -1; setVideoError(false);
     if (ep && !ep.videoUrl) {
       fetch("/api/unlock", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -1403,6 +1466,17 @@ function Player(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.id, episode, retryKey]);
 
+  // Poll video clock: guarantees seek bar/time move even if
+  // timeupdate stalls or is throttled (Mark: bar stuck).
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const v = videoRef.current; if (!v) return;
+      const d = Number.isFinite(v.duration) ? v.duration : 0;
+      if (d) { setDur(d); setProgress(v.currentTime / d); }
+      setCur(v.currentTime || 0);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [src, episode]);
   function togglePlay() {
     const v = videoRef.current;
     if (!v || videoError) return;
@@ -1426,13 +1500,7 @@ function Player(props: {
           onPlay={() => setPlayingNow(true)}
           onPause={() => setPlayingNow(false)}
           onError={() => setVideoError(true)}
-          onTimeUpdate={(c, d) => {
-            // timeupdate fires ~4x/sec; only re-render when the shown
-            // second / seek position actually changes (smoother player).
-            if (Math.abs(c - lastTimeRef.current) < 0.25 && d === dur) return;
-            lastTimeRef.current = c;
-            setCur(c); setDur(d); if (d) setProgress(c / d);
-          }}
+          onTimeUpdate={(c, d) => { setCur(c); if (d) { setDur(d); setProgress(c / d); } }}
           onEnded={() => {
             // Auto-advance to next episode of same series; if locked,
             // onEpisode opens the unlock sheet. Guard double-fire.
@@ -1498,15 +1566,18 @@ function Player(props: {
         <div className="seek-row">
           <button className="seek-play" aria-label={playingNow ? "Pause" : "Play"}
             onClick={togglePlay}>{playingNow ? "❚❚" : Icon.play(16)}</button>
-          <span className="seek-time">{fmt(cur)}</span>
+          <span className="seek-time">{fmt(scrub !== null && dur ? scrub * dur : cur)}</span>
           <input type="range" className="seek" min={0} max={1000}
-            value={Math.round(progress * 1000)}
+            value={Math.round((scrub !== null ? scrub : progress) * 1000)}
             aria-label={L.episode}
             onChange={(e) => {
+              const ratio = Number(e.target.value) / 1000;
+              setScrub(ratio); setProgress(ratio);
               const v = videoRef.current;
               if (!v || !Number.isFinite(v.duration) || !v.duration) return;
-              v.currentTime = (Number(e.target.value) / 1000) * v.duration;
-            }} />
+              v.currentTime = ratio * v.duration; setCur(v.currentTime);
+            }}
+            onPointerUp={() => setScrub(null)} onPointerCancel={() => setScrub(null)} />
           <span className="seek-time">{fmt(dur)}</span>
         </div>
       </div>
@@ -2020,7 +2091,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 29.0.0 · {L.madeBy}</small>
+          <small>{L.version} 30.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
