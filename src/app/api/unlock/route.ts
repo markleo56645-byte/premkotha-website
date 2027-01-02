@@ -46,11 +46,11 @@ export async function POST(req: Request) {
       // Rewarded ad completed on the client (AdSense H5 rewarded when
       // configured; see components/RewardedAd.tsx). Web ads have no
       // server-side verification callback like AdMob SSV in the app.
-      // v46 (Mark, 2027-01-02): one ad grants 30 coins to the wallet
+      // v46 (Mark, 2027-01-02): one ad grants 25 coins to the wallet
       // (settings.adCoinReward); it does NOT unlock episodes directly.
       // The viewer then spends coins (20/episode) to unlock. Same
       // 10/day cap as the Rewards-tab ad coin, shared counter.
-      const reward = db.settings.adCoinReward ?? 30;
+      const reward = db.settings.adCoinReward ?? 25;
       const today = todayDhaka();
       if (st.adCoinDay !== today) { st.adCoinDay = today; st.adCoinCount = 0; }
       if ((st.adCoinCount ?? 0) >= 10) {
