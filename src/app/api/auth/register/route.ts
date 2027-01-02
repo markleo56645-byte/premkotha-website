@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { readDb, writeDb, resolveActor, hashPassword, startSession, publicUser, isVipActive } from "@/lib/store";
-import { newUserState } from "@/lib/seed";
+import { newUserState, grantWelcomeCoins } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   const displayName = String(name ?? "").trim().slice(0, 60) || cleanEmail.split("@")[0];
   const state = actor.kind === "guest" ? actor.state : newUserState(displayName);
   state.name = displayName;
+  grantWelcomeCoins(state); // v46: +100 once, new account only
   const account = {
     id: `acc-${crypto.randomUUID()}`,
     email: cleanEmail,
