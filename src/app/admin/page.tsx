@@ -16,7 +16,7 @@ export default function AdminPage() {
   const [form, setForm] = useState({
     titleBn: "", titleHi: "", hookBn: "", hookHi: "",
     genreBn: "প্রেম", genreHi: "प्रेम", lang: "bn",
-    episodeCount: 60, freeEpisodes: 5, coinCost: 10, videoUrl: "", posterUrl: "",
+    episodeCount: 60, freeEpisodes: 5, coinCost: 20, videoUrl: "", posterUrl: "",
   });
   const [epForm, setEpForm] = useState({ seriesId: "", videoUrl: "", subtitleBn: "", subtitleHi: "" });
   const [settings, setSettings] = useState<Settings>(defaultSettings());
@@ -139,7 +139,7 @@ export default function AdminPage() {
       if (!seriesId) {
         const res = await fetch("/api/admin/series", { method: "POST", headers: headers(),
           body: JSON.stringify({ titleBn: up.newTitle.trim(), titleHi: up.newTitle.trim(),
-            lang: "bn", episodeCount: 1, freeEpisodes: 5, coinCost: 10, videoUrl: url }) });
+            lang: "bn", episodeCount: 1, freeEpisodes: 5, coinCost: 20, videoUrl: url }) });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(d.error || "Could not create the series");
         seriesId = d.series.id;
