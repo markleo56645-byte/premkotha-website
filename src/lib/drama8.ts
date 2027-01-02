@@ -6,9 +6,12 @@ import type { Series } from "./types";
  *  website name or Chinese disclaimer (verified from 18 frames);
  *  ep061/ep062 shorter (frozen section in source), last ep 36s.
  *  Bangla title "চুক্তি করা মেয়েটির প্রেমে CEO" + designed poster-v3
- *  set 2027-01-02 (v43); lang "hi" so the Hindi language filter
- *  shows it; title/hook/poster refresh on load, counters preserved. */
-export const DRAMA8_POSTER = "https://res.cloudinary.com/yymgvryx/image/upload/v1798851314/premkotha/drama8/poster-v3.jpg";
+ *  set 2027-01-02 (v43); v44 (Mark, 2027-01-02): Hindi title
+ *  "कॉन्ट्रैक्ट वाली लड़की के प्यार में CEO" in titleHi + poster-v4 with
+ *  the Hindi name; titleBn keeps the Bangla name. lang "hi" so the
+ *  Hindi filter shows it and the UI picks titleHi; title/hook/poster
+ *  refresh on load, counters preserved. */
+export const DRAMA8_POSTER = "https://res.cloudinary.com/yymgvryx/image/upload/v1798857182/premkotha/drama8/poster-v4.jpg";
 export const DRAMA8_EPISODES: { n: number; videoUrl: string; durationSec: number }[] = [
   { n: 1, videoUrl: "https://res.cloudinary.com/yymgvryx/video/upload/v1798851182/premkotha/drama8/ep001.mp4", durationSec: 90 },
   { n: 2, videoUrl: "https://res.cloudinary.com/yymgvryx/video/upload/v1798851181/premkotha/drama8/ep002.mp4", durationSec: 90 },
@@ -108,7 +111,7 @@ export function drama8Series(existing?: Series): Series {
   return {
     id: "drama8",
     titleBn: "চুক্তি করা মেয়েটির প্রেমে CEO",
-    titleHi: "চুক্তি করা মেয়েটির প্রেমে CEO",
+    titleHi: "कॉन्ट्रैक्ट वाली लड़की के प्यार में CEO",
     hookBn: "মায়ের শর্তে চুক্তি করে বিয়ে করলো CEO — কিন্তু চুক্তির মেয়েটির প্রেমেই পড়ে গেল সে, এই ভালোবাসা কি চুক্তি ছাড়িয়েও টিকবে?",
     hookHi: "माँ की शर्त पर समझौता करके शादी की CEO ने — लेकिन समझौते वाली लड़की से ही प्यार हो गया, क्या यह प्यार समझौते से आगे भी टिकेगा?",
     genreBn: existing?.genreBn || "প্রেম", genreHi: existing?.genreHi || "प्रेम", lang: "hi",
