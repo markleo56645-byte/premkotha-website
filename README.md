@@ -272,3 +272,16 @@ v14: normal real-app density — smaller logo/wordmark/top bar, small sub-tab ch
 v15: For You feed snap settle — each slide exactly feed height, mandatory snap-stop, no overscroll bounce, scroll-end correction to exact slide. Version/SW 15.0.0 / premkotha-v15.
 
 v16: Content Language options like real drama apps — All, English, Bangla, Hindi, Chinese, Korean, Tamil, Telugu, Urdu (English labels, default All, remembered on the device). Discover, For You, Search and My Shows Recommended follow the pick; a language with no dramas yet shows an honest "No … dramas yet" state with a Show All Languages button. Profile has a checkmark language list; admin series language dropdown has all options for tagging future content. Version/SW 16.0.0 / premkotha-v16.
+
+## v52 Backblaze B2 storage (2027-01-02)
+Episodes/posters live in private B2 bucket `premkotha-media`
+(endpoint s3.us-east-005.backblazeb2.com); stored values are
+`b2:premkotha/dramaN/epNNN.mp4` keys, viewers get SigV4 presigned
+GET URLs (6h). Render env required: `B2_KEY_ID`,
+`B2_APPLICATION_KEY`, `MIGRATION_TOKEN` (invented by Mark, only for
+the temporary upload endpoint). Optional: `B2_BUCKET`, `B2_ENDPOINT`,
+`B2_REGION`, `B2_SIGNED_TTL`.
+TEMPORARY: `POST /api/migrate/presign` (header `x-migration-token`,
+body `{keys:[...]}` max 100) returns presigned PUT URLs + exists
+check for the one-time 970-file upload. DELETE this route and the
+MIGRATION_TOKEN env after migration is verified.
