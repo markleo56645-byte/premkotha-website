@@ -2,7 +2,7 @@
    Rules: never cache /api or /admin (login, coin, VIP stay live);
    HTML/navigation network-first with no-store (never a stale shell);
    hashed Next.js assets cache-first; posters/icons cache-first. */
-const VERSION = "premkotha-v53";
+const VERSION = "premkotha-v54";
 const STATIC_CACHE = VERSION + "-static";
 const IMAGE_CACHE = VERSION + "-images";
 const PAGE_CACHE = VERSION + "-pages";
@@ -57,6 +57,30 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  // v54: media-proxy POSTERS cache-first, keyed by path only (the
+  // exp/sig query rotates hourly; artwork is immutable). Proxy
+  // videos are never cached — streaming/range stays live.
+  if (url.pathname.startsWith("/api/media/") && url.pathname.endsWith(".jpg")) {
+    const cacheKey = new Request(url.origin + url.pathname);
+    e.respondWith(
+      caches.match(cacheKey, { cacheName: IMAGE_CACHE }).then(
+        (hit) =>
+          hit ||
+          fetch(e.request).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(IMAGE_CACHE).then(async (c) => {
+                await c.put(cacheKey, copy);
+                const keys = await c.keys();
+                for (let i = 0; i < keys.length - 150; i++) await c.delete(keys[i]);
+              });
+            }
+            return res;
+          })
+      )
+    );
+    return;
+  }
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin")) return;
 
   // HTML / navigation: always network-first, bypassing HTTP cache, so a
