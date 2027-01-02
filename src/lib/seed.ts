@@ -121,7 +121,7 @@ export function seedDb(): Db {
 export function newUserState(name = "Guest Viewer"): UserState {
   return {
     name,
-    coins: 60, // welcome coins so a new viewer can try unlocking
+    coins: 0, // v46: no guest coins; welcome 100 is for account creation
     vipUntil: null,
     unlocked: [],
     savedSeries: [],
@@ -131,6 +131,20 @@ export function newUserState(name = "Guest Viewer"): UserState {
     lastCheckin: null,
     autoUnlock: false,
     notifCoinClaimed: false,
+    welcomeCoinClaimed: false,
     earnedCoins: 0,
   };
+}
+
+/** v46 (Mark, 2027-01-02): one-time 100-coin welcome, granted ONLY when
+ *  a new account is created (email/password or Google). Never on login,
+ *  never retroactively to existing accounts, never twice. Returns the
+ *  amount granted (0 if already claimed). */
+export const WELCOME_COINS = 100;
+export function grantWelcomeCoins(state: UserState): number {
+  if (state.welcomeCoinClaimed) return 0;
+  state.welcomeCoinClaimed = true;
+  state.coins += WELCOME_COINS;
+  state.earnedCoins = (state.earnedCoins ?? 0) + WELCOME_COINS;
+  return WELCOME_COINS;
 }

@@ -91,6 +91,8 @@ export interface UserState {
   autoUnlock?: boolean;
   /** One-time notification-permission coin already granted (v9). */
   notifCoinClaimed?: boolean;
+  /** One-time 100-coin welcome granted at account creation (v46). */
+  welcomeCoinClaimed?: boolean;
   /** Total coins earned from rewards (check-in/ad/notification), v10. */
   earnedCoins?: number;
 }
@@ -137,6 +139,8 @@ export interface Settings {
   nagadNumber: string;
   adCoinReward: number;
   checkinRewards: number[];
+  /** Coin-rules migration marker (v46 = ep 20 / ad 30 / check-in 300). */
+  coinRulesVersion?: number;
   /** One-time coin for enabling notifications (v9). */
   notificationCoinReward: number;
   /** Latest Android app version for in-app update notice (v17). */
@@ -154,9 +158,10 @@ export function defaultSettings(): Settings {
     coinPacks: DEFAULT_COIN_PACKS.map((p) => ({ ...p })),
     bkashNumber: "",
     nagadNumber: "",
-    adCoinReward: 5,
-    // Daily streak ladder day 1..7 (v10, admin-editable).
-    checkinRewards: [20, 40, 60, 80, 100, 150, 250],
+    adCoinReward: 30,
+    // Daily streak ladder day 1..7 (v46: total 300, admin-editable).
+    checkinRewards: [10, 20, 30, 40, 50, 60, 90],
+    coinRulesVersion: 46,
     notificationCoinReward: 20,
     appVersionCode: 7,
     appVersionName: "7.0",

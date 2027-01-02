@@ -133,12 +133,15 @@ async function ensureSchema(): Promise<void> {
  * on the next write. */
 const OLD_CHECKIN_DEFAULTS = [
   [5, 5, 10, 10, 15, 15, 30], // pre-v9 default
-  [5, 10, 15, 20, 25, 30, 50], // v9 default -> v10 ladder 20..250
+  [5, 10, 15, 20, 25, 30, 50], // v9 default
+  [20, 40, 60, 80, 100, 150, 250], // v10-v45 ladder -> v46 total 300
 ];
 
 export function normalizeSettings(raw: Partial<Settings> | undefined): Settings {
   const d = defaultSettings();
   const s: Settings = { ...d, ...(raw ?? {}) };
+  // Raw marker before defaults fill it: absent on a pre-v46 DB row.
+  const rawCoinRulesVersion = raw?.coinRulesVersion ?? 0;
   if (!Array.isArray(s.coinPacks) || !s.coinPacks.length) s.coinPacks = d.coinPacks;
   if (!Array.isArray(s.checkinRewards) || !s.checkinRewards.length) {
     s.checkinRewards = d.checkinRewards;
@@ -149,14 +152,21 @@ export function normalizeSettings(raw: Partial<Settings> | undefined): Settings 
         s.checkinRewards.every((n, i) => n === old[i])
     )
   ) {
-    // Untouched old default -> v10 streak ladder (20/40/60/80/100/150/250).
-    // Admin-edited values (anything different) are kept exactly as set.
+    // Untouched old default -> v46 streak ladder (10/20/30/40/50/60/90,
+    // total 300). Admin-edited values (anything different) are kept.
     s.checkinRewards = d.checkinRewards;
   }
   if (typeof s.notificationCoinReward !== "number" || s.notificationCoinReward < 0) {
     s.notificationCoinReward = d.notificationCoinReward;
   }
   if (typeof s.adCoinReward !== "number") s.adCoinReward = d.adCoinReward;
+  // v46 coin rules (Mark, 2027-01-02), applied once via marker so later
+  // admin edits are preserved: ad reward 5 -> 30 coins. Check-in ladder
+  // migrates above only from an untouched old default.
+  if (rawCoinRulesVersion < 46) {
+    if (s.adCoinReward === 5) s.adCoinReward = 30;
+    s.coinRulesVersion = 46;
+  }
   if (typeof s.appVersionCode !== "number" || s.appVersionCode < 0) s.appVersionCode = d.appVersionCode;
   s.appVersionName = s.appVersionName || d.appVersionName;
   s.appDownloadUrl = s.appDownloadUrl ?? "";
@@ -182,7 +192,18 @@ function normalizeState(st: UserState): UserState {
 
 export function normalizeDb(db: Db): Db {
   repairDeadSeedVideos(db);
+  // v46: episode price 10 -> 20 coins on the six live series, once.
+  // Marker lives in settings; counters/accounts/payments untouched and
+  // later admin coinCost edits are preserved (factories keep existing).
+  const coinRulesPending = (db.settings?.coinRulesVersion ?? 0) < 46;
   ensureRealSeries(db);
+  if (coinRulesPending) {
+    for (const x of db.series) {
+      if (["drama2","drama4","drama5","drama6","drama8","drama11"].includes(x.id)) {
+        x.coinCost = 20;
+      }
+    }
+  }
   db.settings = normalizeSettings(db.settings);
   for (const x of db.series) {
     if (typeof x.viewCount !== "number" || x.viewCount < 0) x.viewCount = 0;

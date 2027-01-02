@@ -133,7 +133,7 @@ export function drama2Series(existing?: Series): Series {
     genreBn: "প্রেম", genreHi: "प्रेम", lang: "bn",
     posterGradient: "linear-gradient(160deg,#101d36 0%,#1d4ed8 55%,#db2777 100%)",
     posterUrl: DRAMA2_POSTER,
-    freeEpisodes: 5, coinCost: 10, published: true,
+    freeEpisodes: 5, coinCost: 20, published: true,
     views: existing?.views ?? "", likes: existing?.likes ?? "",
     viewCount: existing?.viewCount ?? 0,
     likeCount: existing?.likeCount ?? 0,

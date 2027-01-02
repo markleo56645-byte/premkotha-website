@@ -121,7 +121,7 @@ export function drama11Series(existing?: Series): Series {
     posterGradient: existing?.posterGradient || "linear-gradient(160deg,#2b1055 0%,#7c3aed 55%,#db2777 100%)",
     posterUrl: DRAMA11_POSTER,
     freeEpisodes: existing?.freeEpisodes ?? 5,
-    coinCost: existing?.coinCost ?? 10,
+    coinCost: existing?.coinCost ?? 20,
     published: true,
     views: existing?.views ?? "", likes: existing?.likes ?? "",
     viewCount: existing?.viewCount ?? 0,
