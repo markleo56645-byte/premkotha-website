@@ -40,12 +40,15 @@ export async function GET(req: Request) {
     const viewsWeek = viewsInDays(x, 7);
     const viewsMonth = viewsInDays(x, 30);
     const episodes = x.episodes.map((ep) => {
+      // v55: free episodes -> public ImageKit URL; coin/VIP-unlocked
+      // keep the signed media-proxy URL; locked withheld as before.
+      const free = ep.n <= x.freeEpisodes;
       const open =
-        ep.n <= x.freeEpisodes || vip ||
+        free || vip ||
         actor.state.unlocked.includes(`${x.id}:${ep.n}`);
       return slim
-        ? { n: ep.n, videoUrl: open ? resolveVideoUrl(ep.videoUrl) : "", locked: !open }
-        : { ...ep, videoUrl: open ? resolveVideoUrl(ep.videoUrl) : "", locked: !open };
+        ? { n: ep.n, videoUrl: open ? resolveVideoUrl(ep.videoUrl, free) : "", locked: !open }
+        : { ...ep, videoUrl: open ? resolveVideoUrl(ep.videoUrl, free) : "", locked: !open };
     });
     if (slim) {
       return {
