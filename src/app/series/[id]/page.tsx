@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { readDb } from "@/lib/store";
 import { Logo } from "@/components/icons";
 import { contentLanguageLabel } from "@/lib/types";
+import { resolvePosterUrl } from "@/lib/video";
 import type { Series } from "@/lib/types";
 
 const sTitle = (s: Series) =>
@@ -27,7 +28,7 @@ export async function generateMetadata(
     openGraph: {
       title: `${sTitle(s)} — PremKotha`,
       description: sHook(s),
-      images: s.posterUrl ? [{ url: s.posterUrl }] : [],
+      images: resolvePosterUrl(s.posterUrl) ? [{ url: resolvePosterUrl(s.posterUrl)! }] : [],
     },
   };
 }
@@ -44,7 +45,7 @@ export default async function SeriesPage(
     <div className="admin-wrap" style={{ maxWidth: 640 }}>
       <Link href="/" aria-label="PremKotha home"><Logo size={36} /></Link>
       <div className="banner" style={{ background: s.posterGradient, marginTop: 24, minHeight: 320 }}>
-        {s.posterUrl && <img className="banner-img" src={s.posterUrl} alt={sTitle(s)} width={720} height={960} decoding="async" />}
+        {resolvePosterUrl(s.posterUrl) && <img className="banner-img" src={resolvePosterUrl(s.posterUrl)} alt={sTitle(s)} width={720} height={960} decoding="async" />}
         <div className="banner-shade" />
         <span className="badge free" style={{ alignSelf: "flex-start" }}>FREE</span>
         <div className="b-title">{sTitle(s)}</div>
