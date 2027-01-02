@@ -1,3 +1,6 @@
+## v56 (2027-01-02)
+Coin/VIP-unlocked episodes use Gcore signed CDN URLs (origin: private B2 bucket) when GCORE_CDN_DOMAIN + GCORE_TOKEN_KEY env are set; fallback v54 media proxy. Free episodes/posters stay ImageKit, locked URLs withheld.
+
 # PremKotha — Website v10 (English UI, reference arrangement)
 
 **What changed in v10** (arrangement/order follows Mark's reference
