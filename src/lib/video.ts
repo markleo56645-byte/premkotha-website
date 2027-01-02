@@ -1,5 +1,26 @@
 import crypto from "crypto";
 import { resolveProxyUrl } from "./media-proxy";
+import { B2_KEY_RE, storedB2Key } from "./b2";
+
+/**
+ * ImageKit public delivery (v55, 2027-01-02).
+ *
+ * Posters and FREE episodes (first 5 per series) are served from
+ * ImageKit's CDN (external origin = the same B2 bucket), so the
+ * most-watched files never touch the B2 Class B cap or the Render
+ * proxy. Locked episodes are still withheld entirely, and
+ * coin/VIP-unlocked episodes keep the v54 signed media-proxy URL —
+ * only files that are free for everyone get a public ImageKit URL.
+ * ?v=55 busts any negative cache from before the origin was live.
+ */
+const IMAGEKIT_BASE = "https://ik.imagekit.io/soooc9gvb";
+
+/** Public ImageKit URL for a stored B2 key, or null when not a B2 key. */
+function imageKitUrl(raw: string): string | null {
+  const key = storedB2Key(raw);
+  if (!key || !B2_KEY_RE.test(key)) return null;
+  return `${IMAGEKIT_BASE}/${key}?v=55`;
+}
 
 /**
  * Video CDN readiness (v3).
@@ -46,9 +67,15 @@ function signBunny(url: URL): string {
   return url.toString();
 }
 
-/** Resolve a stored episode URL into the URL sent to the viewer. */
-export function resolveVideoUrl(raw: string): string {
+/** Resolve a stored episode URL into the URL sent to the viewer.
+ *  free=true (episode within the series' free count) -> public
+ *  ImageKit URL; otherwise (coin/VIP unlock) -> v54 media proxy. */
+export function resolveVideoUrl(raw: string, free = false): string {
   if (!raw) return "";
+  if (free) {
+    const ik = imageKitUrl(raw);
+    if (ik) return ik;
+  }
   // v54: B2 keys -> same-site signed media-proxy URL (disk cache;
   // B2 free download cap). Locked URLs still withheld by callers.
   const b2 = resolveProxyUrl(raw);
@@ -83,9 +110,12 @@ export function videoCdnOrigin(): string {
   }
 }
 
-/** Poster URL for viewers: B2 keys -> media-proxy URL, data:/external as-is. */
+/** Poster URL for viewers: B2 keys -> public ImageKit URL (v55),
+ *  data:/external as-is. */
 export function resolvePosterUrl(raw?: string): string | undefined {
   if (!raw) return undefined;
+  const ik = imageKitUrl(raw);
+  if (ik) return ik;
   const b2 = resolveProxyUrl(raw);
   return b2 !== null ? (b2 || undefined) : raw;
 }
