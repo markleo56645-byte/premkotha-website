@@ -141,6 +141,8 @@ export interface Settings {
   checkinRewards: number[];
   /** Coin-rules migration marker (v46 = ep 20 / ad 30 / check-in 300). */
   coinRulesVersion?: number;
+  /** B2 storage migration marker (v52 = Cloudinary URLs rewritten to b2: keys). */
+  b2MigrationVersion?: number;
   /** One-time coin for enabling notifications (v9). */
   notificationCoinReward: number;
   /** Latest Android app version for in-app update notice (v17). */

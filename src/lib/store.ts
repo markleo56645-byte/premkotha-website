@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { Pool } from "pg";
 import type { Account, Db, PaymentRequest, Series, Settings, UserState } from "./types";
 import { defaultSettings } from "./types";
-import { ensureRealSeries, newUserState, repairDeadSeedVideos, seedDb } from "./seed";
+import { ensureRealSeries, migrateToB2, newUserState, repairDeadSeedVideos, seedDb } from "./seed";
 
 /**
  * Data-access layer (v2 — real persistence).
@@ -197,6 +197,7 @@ export function normalizeDb(db: Db): Db {
   // later admin coinCost edits are preserved (factories keep existing).
   const coinRulesPending = (db.settings?.coinRulesVersion ?? 0) < 46;
   ensureRealSeries(db);
+  migrateToB2(db); // v52: Cloudinary URLs -> b2: keys (once, marker)
   if (coinRulesPending) {
     for (const x of db.series) {
       if (["drama2","drama4","drama5","drama6","drama8","drama11"].includes(x.id)) {

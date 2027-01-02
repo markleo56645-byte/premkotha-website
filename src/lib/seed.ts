@@ -9,6 +9,8 @@ import { drama11Series } from "./drama11";
 import { drama15Series } from "./drama15";
 import { drama16Series } from "./drama16";
 import { drama17Series } from "./drama17";
+import { drama19Series } from "./drama19";
+import { toB2Stored } from "./b2";
 
 /** Idempotent migration (v23): ensure Mark's real drama2 series exists in
  *  an already-seeded DB. Inserts at front if missing; if present, refreshes
@@ -20,6 +22,21 @@ export const FAKE_SEED_IDS = ["gorib-meyeti","protishodher-agun","ceo-gopon-stri
 export function removeFakeSeries(db: Db): void {
   db.series = db.series.filter((x) => !FAKE_SEED_IDS.includes(x.id));
 }
+/** v52 B2 migration (2027-01-02): rewrite every stored Cloudinary
+ *  episode/poster URL to a "b2:<key>" value, once, via marker.
+ *  Counters/accounts/payments/settings/coin rules untouched;
+ *  idempotent (already-b2: and non-Cloudinary values pass through).
+ *  Real-series factories also emit b2: keys, so drama19 inserts and
+ *  existing rows refresh to B2 even if this marker was already set. */
+export function migrateToB2(db: Db): void {
+  if ((db.settings?.b2MigrationVersion ?? 0) >= 52) return;
+  for (const x of db.series) {
+    if (x.posterUrl) x.posterUrl = toB2Stored(x.posterUrl);
+    for (const ep of x.episodes ?? []) ep.videoUrl = toB2Stored(ep.videoUrl);
+  }
+  db.settings = { ...db.settings, b2MigrationVersion: 52 };
+}
+
 export function ensureRealSeries(db: Db): void {
   removeFakeSeries(db);
   // Real series newest-first. Each is inserted at the front only when
@@ -41,8 +58,11 @@ export function ensureRealSeries(db: Db): void {
   // lang "hi", Hindi title, disclaimer intact) is added newest-first.
   // v50 (Mark, 2027-01-02): drama17 (78 episodes, fifth Bangla series,
   // lang "bn") is added newest-first.
+  // v51 (Mark, 2027-01-02): drama19 (94 episodes, sixth Bangla series,
+  // lang "bn", disclaimer intact, unique title) is added newest-first.
   // No other series, account, payment or setting is touched.
   const real: { id: string; make: (existing?: Series) => Series }[] = [
+    { id: "drama19", make: drama19Series },
     { id: "drama17", make: drama17Series },
     { id: "drama16", make: drama16Series },
     { id: "drama15", make: drama15Series },
@@ -120,7 +140,7 @@ function s(partial: Omit<Series, "episodes"> & { episodeCount: number; seedOffse
 
 export function seedDb(): Db {
   return {
-    series: [drama17Series(), drama16Series(), drama15Series(), drama11Series(), drama8Series(), drama6Series(), drama5Series(), drama4Series(), drama2Series()],
+    series: [drama19Series(), drama17Series(), drama16Series(), drama15Series(), drama11Series(), drama8Series(), drama6Series(), drama5Series(), drama4Series(), drama2Series()],
     settings: defaultSettings(),
     accounts: [],
     guests: {},

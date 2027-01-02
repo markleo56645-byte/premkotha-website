@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { resolveB2Url } from "./b2";
 
 /**
  * Video CDN readiness (v3).
@@ -48,6 +49,9 @@ function signBunny(url: URL): string {
 /** Resolve a stored episode URL into the URL sent to the viewer. */
 export function resolveVideoUrl(raw: string): string {
   if (!raw) return "";
+  // v52: B2 private bucket keys (and legacy Cloudinary URLs) -> presigned GET.
+  const b2 = resolveB2Url(raw);
+  if (b2 !== null) return b2;
   const base = cdnBase();
   let absolute: string;
   if (/^https?:\/\//i.test(raw) || raw.startsWith("data:")) {
@@ -76,4 +80,11 @@ export function videoCdnOrigin(): string {
   } catch {
     return "";
   }
+}
+
+/** Poster URL for viewers: B2 keys -> presigned GET, data:/external as-is. */
+export function resolvePosterUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const b2 = resolveB2Url(raw);
+  return b2 !== null ? (b2 || undefined) : raw;
 }
