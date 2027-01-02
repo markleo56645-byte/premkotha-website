@@ -10,6 +10,7 @@ import {
   defaultSettings, isContentLang,
 } from "@/lib/types";
 import type { ContentLang, Lang, Series, Settings } from "@/lib/types";
+import { resolveContentPref } from "@/lib/content-detect";
 const RewardedAd = dynamic(() => import("./RewardedAd"), { ssr: false });
 function fmtTime(sec:number){if(!Number.isFinite(sec)||sec<0)return "0:00";const m=Math.floor(sec/60),ss=Math.floor(sec%60);return `${m}:${String(ss).padStart(2,"0")}`;}
 /** v36: phone-sized Cloudinary poster variants (f_auto/q_auto) instead of
@@ -224,14 +225,21 @@ export default function PremKothaApp() {
     const t = window.setTimeout(() => setShowSplash(false), 800);
     return () => window.clearTimeout(t);
   }, []);
-  // Remember content-language choice across visits (UI stays English).
-  // Default is All; a saved code from an older version still works.
+  // Content language (UI stays English). A saved choice always wins
+  // and is never overridden — choosing All in Profile is how Mark
+  // himself keeps seeing every series. Only a viewer with nothing
+  // saved is auto-detected on first load (v45): explicit bn/hi phone
+  // language first, then timezone as the country signal
+  // (Asia/Dhaka -> Bangla only, Asia/Kolkata -> Hindi only), else
+  // All. The detected value is not saved, so travel re-detects.
+  // catalogue below filters Discover, For You and Search together.
   useEffect(() => {
-    const saved = localStorage.getItem("pk-content");
-    if (saved === "all" || isContentLang(saved)) {
-      setContentPref(saved);
-      if (saved === "bn" || saved === "hi") setLang(saved);
-    }
+    let timeZone: string | undefined;
+    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch {}
+    const pref = resolveContentPref(
+      localStorage.getItem("pk-content"), navigator.languages, timeZone);
+    setContentPref(pref);
+    if (pref === "bn" || pref === "hi") setLang(pref);
   }, []);
   const changeContent = useCallback((pref: ContentPref) => {
     setContentPref(pref);
@@ -2299,7 +2307,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 44.0.0 · {L.madeBy}</small>
+          <small>{L.version} 45.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
