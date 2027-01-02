@@ -293,3 +293,11 @@ now get same-site signed `/api/media/<key>?exp=&sig=` URLs (HMAC with
 file from B2 once, caches it in `/tmp/premkotha-cache` (~1.5GB cap,
 oldest-first eviction) and serves Range/seek from cache. Locked
 episode URLs still withheld. Version/SW 54.0.0 / premkotha-v54.
+
+## v55 ImageKit free delivery (2027-01-02)
+Posters and free episodes (first 5 per series) are served from
+ImageKit's public CDN `https://ik.imagekit.io/soooc9gvb/<b2-key>?v=55`
+(external origin = the same B2 bucket), so the most-watched files
+skip the B2 Class B cap and the Render proxy. Locked episode URLs
+are still withheld; coin/VIP-unlocked episodes keep the v54 signed
+media-proxy URL. Version/SW 55.0.0 / premkotha-v55.
