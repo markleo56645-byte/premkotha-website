@@ -6,6 +6,7 @@ import { drama5Series } from "./drama5";
 import { drama6Series } from "./drama6";
 import { drama8Series } from "./drama8";
 import { drama11Series } from "./drama11";
+import { drama15Series } from "./drama15";
 
 /** Idempotent migration (v23): ensure Mark's real drama2 series exists in
  *  an already-seeded DB. Inserts at front if missing; if present, refreshes
@@ -32,8 +33,11 @@ export function ensureRealSeries(db: Db): void {
   // v44 (Mark, 2027-01-02): drama11 (98 episodes, second Hindi series,
   // lang "hi", Hindi title) is added newest-first, and drama8's Hindi
   // title/poster-v4 refresh onto its existing row, counters preserved.
+  // v48 (Mark, 2027-01-02): drama15 (85 episodes, third Hindi series,
+  // lang "hi", Hindi title) is added newest-first.
   // No other series, account, payment or setting is touched.
   const real: { id: string; make: (existing?: Series) => Series }[] = [
+    { id: "drama15", make: drama15Series },
     { id: "drama11", make: drama11Series },
     { id: "drama8", make: drama8Series },
     { id: "drama6", make: drama6Series },
@@ -108,7 +112,7 @@ function s(partial: Omit<Series, "episodes"> & { episodeCount: number; seedOffse
 
 export function seedDb(): Db {
   return {
-    series: [drama11Series(), drama8Series(), drama6Series(), drama5Series(), drama4Series(), drama2Series()],
+    series: [drama15Series(), drama11Series(), drama8Series(), drama6Series(), drama5Series(), drama4Series(), drama2Series()],
     settings: defaultSettings(),
     accounts: [],
     guests: {},
