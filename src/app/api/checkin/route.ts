@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   }
 
   if (action === "adCoin") {
-    const reward = db.settings.adCoinReward ?? 30;
+    const reward = db.settings.adCoinReward ?? 25;
     if (st.adCoinDay !== today) { st.adCoinDay = today; st.adCoinCount = 0; }
     if ((st.adCoinCount ?? 0) >= 10) {
       return NextResponse.json({ error: "ad_coin_limit", user: publicUser(actor) }, { status: 429 });
