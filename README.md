@@ -285,3 +285,11 @@ via `POST /api/admin/upload-presign` (admin password auth).
 ## v53 cleanup (2027-01-02)
 Temporary one-time migration upload endpoint removed after the
 970-file B2 upload was verified. Version/SW 53.0.0 / premkotha-v53.
+
+## v54 media proxy cache (2027-01-02)
+B2 free Class B cap (2,500 downloads/day) was exceeded, so viewers
+now get same-site signed `/api/media/<key>?exp=&sig=` URLs (HMAC with
+`B2_APPLICATION_KEY`, 6h expiry, no new env). The server fetches each
+file from B2 once, caches it in `/tmp/premkotha-cache` (~1.5GB cap,
+oldest-first eviction) and serves Range/seek from cache. Locked
+episode URLs still withheld. Version/SW 54.0.0 / premkotha-v54.

@@ -63,6 +63,16 @@ const nextConfig = {
         ],
       },
       {
+        // v54 media proxy: posters public-cacheable, episodes private.
+        // (After the /api rule so these win for /api/media/*.)
+        source: "/api/media/:path*.jpg",
+        headers: [{ key: "Cache-Control", value: "public, max-age=21600" }],
+      },
+      {
+        source: "/api/media/:path*.mp4",
+        headers: [{ key: "Cache-Control", value: "private, max-age=3600" }],
+      },
+      {
         // Hashed build assets are immutable by name.
         source: "/_next/static/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
