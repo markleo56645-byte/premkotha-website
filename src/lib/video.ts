@@ -11,7 +11,7 @@ import { B2_KEY_RE, storedB2Key } from "./b2";
  * proxy. Locked episodes are still withheld entirely, and
  * coin/VIP-unlocked episodes keep the v54 signed media-proxy URL —
  * only files that are free for everyone get a public ImageKit URL.
- * ?v=55 busts any negative cache from before the origin was live.
+ * ?v=57 busts any negative cache from before the origin was live.
  */
 const IMAGEKIT_BASE = "https://ik.imagekit.io/soooc9gvb";
 
@@ -43,7 +43,7 @@ function gcoreSignedUrl(raw: string): string | null {
 function imageKitUrl(raw: string): string | null {
   const key = storedB2Key(raw);
   if (!key || !B2_KEY_RE.test(key)) return null;
-  return `${IMAGEKIT_BASE}/${key}?v=55`;
+  return `${IMAGEKIT_BASE}/${key}?v=57`;
 }
 
 /**
