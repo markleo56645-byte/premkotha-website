@@ -2318,7 +2318,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 56.0.0 · {L.madeBy}</small>
+          <small>{L.version} 57.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
