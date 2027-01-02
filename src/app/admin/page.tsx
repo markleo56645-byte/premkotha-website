@@ -102,57 +102,53 @@ export default function AdminPage() {
     img.src = url;
   }
 
-  // Upload Video (v23): file -> Cloudinary (unsigned preset) -> episode URL
-  // saved through the same admin API, so website + Android app update together.
+  // Upload Video (v52): file -> Backblaze B2 private bucket via a
+  // server-presigned PUT (admin auth), stored as "b2:<key>"; viewers
+  // get presigned GET URLs from the catalog. Cloudinary is disabled.
   async function uploadVideo() {
-    const cloud = (settings.cloudinaryCloudName || "").trim();
-    const preset = (settings.cloudinaryUploadPreset || "").trim();
-    if (!cloud || !preset) {
-      setMsg("Video upload is not set up yet: enter the Cloudinary cloud name and upload preset in Settings below, save, then upload.");
-      setMsgErr(true); return;
-    }
     if (!upFile) { setMsg("Choose a video file first"); setMsgErr(true); return; }
     if (!up.seriesId && !up.newTitle.trim()) {
       setMsg("Select a series or enter a new series title"); setMsgErr(true); return;
     }
     setUpBusy(true); setUpPct(0); setMsgErr(false);
     try {
-      const url = await new Promise<string>((resolve, reject) => {
-        const fd = new FormData();
-        fd.append("file", upFile);
-        fd.append("upload_preset", preset);
-        fd.append("folder", "premkotha");
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/video/upload`);
-        xhr.upload.onprogress = (e) => { if (e.lengthComputable) setUpPct(Math.round((e.loaded / e.total) * 100)); };
-        xhr.onload = () => {
-          try {
-            const d = JSON.parse(xhr.responseText);
-            if (xhr.status >= 200 && xhr.status < 300 && d.secure_url) resolve(d.secure_url);
-            else reject(new Error(d?.error?.message || `Upload failed (${xhr.status})`));
-          } catch { reject(new Error(`Upload failed (${xhr.status})`)); }
-        };
-        xhr.onerror = () => reject(new Error("Upload failed — check your connection"));
-        xhr.send(fd);
-      });
       let seriesId = up.seriesId;
+      let episode = up.episode.trim() ? Number(up.episode) : 0;
       if (!seriesId) {
         const res = await fetch("/api/admin/series", { method: "POST", headers: headers(),
           body: JSON.stringify({ titleBn: up.newTitle.trim(), titleHi: up.newTitle.trim(),
-            lang: "bn", episodeCount: 1, freeEpisodes: 5, coinCost: 20, videoUrl: url }) });
+            lang: "bn", episodeCount: 1, freeEpisodes: 5, coinCost: 20, videoUrl: "" }) });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(d.error || "Could not create the series");
-        seriesId = d.series.id;
-      } else if (up.episode.trim()) {
-        const ok = await patch({ action: "updateEpisode", seriesId,
-          episode: Number(up.episode), videoUrl: url });
-        if (!ok) throw new Error("Uploaded, but saving the episode failed — paste the URL manually");
-      } else {
-        const res = await fetch("/api/admin/series", { method: "POST", headers: headers(),
-          body: JSON.stringify({ action: "addEpisode", seriesId, videoUrl: url }) });
-        if (!res.ok) throw new Error("Uploaded, but saving the episode failed — paste the URL manually");
+        seriesId = d.series.id; episode = episode || 1;
+      } else if (!episode) {
+        const cur = series.find((x) => x.id === seriesId);
+        episode = (cur?.episodes.length ?? 0) + 1;
       }
-      setMsg("Video uploaded and published — it is now live on the website and in the Android app.");
+      const pre = await fetch("/api/admin/upload-presign", { method: "POST", headers: headers(),
+        body: JSON.stringify({ seriesId, episode }) });
+      const pd = await pre.json().catch(() => ({}));
+      if (!pre.ok) throw new Error(pd.error || "Upload is not set up yet");
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", pd.putUrl);
+        xhr.setRequestHeader("Content-Type", upFile.type || "video/mp4");
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable) setUpPct(Math.round((e.loaded / e.total) * 100)); };
+        xhr.onload = () => (xhr.status >= 200 && xhr.status < 300)
+          ? resolve() : reject(new Error(`Upload failed (${xhr.status})`));
+        xhr.onerror = () => reject(new Error("Upload failed — check your connection"));
+        xhr.send(upFile);
+      });
+      const cur = series.find((x) => x.id === seriesId);
+      if (cur && episode > cur.episodes.length) {
+        const res = await fetch("/api/admin/series", { method: "POST", headers: headers(),
+          body: JSON.stringify({ action: "addEpisode", seriesId, videoUrl: pd.storedUrl }) });
+        if (!res.ok) throw new Error("Uploaded, but saving the episode failed");
+      } else {
+        const ok = await patch({ action: "updateEpisode", seriesId, episode, videoUrl: pd.storedUrl });
+        if (!ok) throw new Error("Uploaded, but saving the episode failed");
+      }
+      setMsg("Video uploaded to Backblaze B2 and published — it is now live on the website and in the Android app.");
       setUpFile(null); load();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Upload failed"); setMsgErr(true);
@@ -395,14 +391,8 @@ export default function AdminPage() {
 
       <div className="admin-card">
         <h2>Upload Video</h2>
-        <p className="admin-sub">Upload an episode video file. It goes to Cloudinary storage and
+        <p className="admin-sub">Upload an episode video file. It goes to Backblaze B2 storage and
           appears on the website and in the Android app together.</p>
-        {(!settings.cloudinaryCloudName || !settings.cloudinaryUploadPreset) && (
-          <p style={{ color: "var(--pink2)", fontWeight: 600 }}>
-            Not set up yet: enter the Cloudinary cloud name and unsigned upload preset in
-            Prices &amp; payment numbers above and press Save Settings first.
-          </p>
-        )}
         <div className="form-grid">
           <div><label className="fl">Series</label>
             <select className="field" value={up.seriesId}
