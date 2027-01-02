@@ -160,12 +160,12 @@ export function normalizeSettings(raw: Partial<Settings> | undefined): Settings 
     s.notificationCoinReward = d.notificationCoinReward;
   }
   if (typeof s.adCoinReward !== "number") s.adCoinReward = d.adCoinReward;
-  // v46 coin rules (Mark, 2027-01-02), applied once via marker so later
-  // admin edits are preserved: ad reward 5 -> 30 coins. Check-in ladder
-  // migrates above only from an untouched old default.
-  if (rawCoinRulesVersion < 46) {
-    if (s.adCoinReward === 5) s.adCoinReward = 30;
-    s.coinRulesVersion = 46;
+  // v46/v47 coin rules (Mark, 2027-01-02), applied once via marker so
+  // later admin edits are preserved: ad reward 5 -> 30 (v46) -> 25 (v47).
+  // Check-in ladder migrates above only from an untouched old default.
+  if (rawCoinRulesVersion < 47) {
+    if (s.adCoinReward === 5 || s.adCoinReward === 30) s.adCoinReward = 25;
+    s.coinRulesVersion = 47;
   }
   if (typeof s.appVersionCode !== "number" || s.appVersionCode < 0) s.appVersionCode = d.appVersionCode;
   s.appVersionName = s.appVersionName || d.appVersionName;

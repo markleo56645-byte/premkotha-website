@@ -158,10 +158,10 @@ export function defaultSettings(): Settings {
     coinPacks: DEFAULT_COIN_PACKS.map((p) => ({ ...p })),
     bkashNumber: "",
     nagadNumber: "",
-    adCoinReward: 30,
+    adCoinReward: 25,
     // Daily streak ladder day 1..7 (v46: total 300, admin-editable).
     checkinRewards: [10, 20, 30, 40, 50, 60, 90],
-    coinRulesVersion: 46,
+    coinRulesVersion: 47,
     notificationCoinReward: 20,
     appVersionCode: 7,
     appVersionName: "7.0",
