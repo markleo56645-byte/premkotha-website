@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readDb, writeDb, checkAdmin, dbMode } from "@/lib/store";
 import { isContentLang } from "@/lib/types";
+import { resolvePosterUrl } from "@/lib/video";
 import type { Series, UserState } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
   if (!checkAdmin(req)) return unauthorized();
   const db = await readDb();
   return NextResponse.json({
-    series: db.series,
+    series: db.series.map((x) => ({ ...x, posterUrl: resolvePosterUrl(x.posterUrl) })),
     payments: db.payments,
     settings: {
       ...db.settings,
