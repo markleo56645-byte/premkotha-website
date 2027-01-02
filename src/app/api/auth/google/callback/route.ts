@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { readDb, writeDb, resolveActor, startSession, googleEnabled, parseCookies } from "@/lib/store";
-import { newUserState } from "@/lib/seed";
+import { newUserState, grantWelcomeCoins } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +46,7 @@ export async function GET(req: Request) {
       const name = String(profile.name ?? email.split("@")[0]).slice(0, 60);
       const state = actor.kind === "guest" ? actor.state : newUserState(name);
       state.name = name;
+      grantWelcomeCoins(state); // v46: +100 once, new account only
       account = {
         id: `acc-${crypto.randomUUID()}`,
         email, name, googleSub: sub,
