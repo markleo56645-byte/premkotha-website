@@ -278,10 +278,10 @@ Episodes/posters live in private B2 bucket `premkotha-media`
 (endpoint s3.us-east-005.backblazeb2.com); stored values are
 `b2:premkotha/dramaN/epNNN.mp4` keys, viewers get SigV4 presigned
 GET URLs (6h). Render env required: `B2_KEY_ID`,
-`B2_APPLICATION_KEY`, `MIGRATION_TOKEN` (invented by Mark, only for
-the temporary upload endpoint). Optional: `B2_BUCKET`, `B2_ENDPOINT`,
-`B2_REGION`, `B2_SIGNED_TTL`.
-TEMPORARY: `POST /api/migrate/presign` (header `x-migration-token`,
-body `{keys:[...]}` max 100) returns presigned PUT URLs + exists
-check for the one-time 970-file upload. DELETE this route and the
-MIGRATION_TOKEN env after migration is verified.
+`B2_APPLICATION_KEY`. Optional: `B2_BUCKET`, `B2_ENDPOINT`,
+`B2_REGION`, `B2_SIGNED_TTL`. Admin Upload Video presigns PUTs
+via `POST /api/admin/upload-presign` (admin password auth).
+
+## v53 cleanup (2027-01-02)
+Temporary one-time migration upload endpoint removed after the
+970-file B2 upload was verified. Version/SW 53.0.0 / premkotha-v53.
