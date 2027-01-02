@@ -1,3 +1,7 @@
+## v57 (2027-01-02)
+
+- drama20 "বিষের ফাঁদ থেকে বাঁচানো মেয়েটির প্রেমে CEO" (42 episodes, Bangla, first 5 free, coin 20) added newest-first; poster/free via ImageKit (?v=57), unlocked via Gcore signed, locked withheld.
+
 ## v56 (2027-01-02)
 Coin/VIP-unlocked episodes use Gcore signed CDN URLs (origin: private B2 bucket) when GCORE_CDN_DOMAIN + GCORE_TOKEN_KEY env are set; fallback v54 media proxy. Free episodes/posters stay ImageKit, locked URLs withheld.
 
