@@ -411,8 +411,16 @@ export default function PremKothaApp() {
       data = await res.json();
     } catch { showToast(L.loadError); return; }
     if (!res.ok) {
-      showToast(data.error === "not_enough_coins" ? L.notEnoughCoins : "Error");
+      showToast(data.error === "not_enough_coins" ? L.notEnoughCoins
+        : data.error === "ad_coin_limit" ? L.adCoinLimit : "Error");
       if (data.error === "not_enough_coins") { setUnlockTarget(null); goTab("rewards"); }
+      return;
+    }
+    if (method === "ad") {
+      // v46: ad grants coins to the wallet only; sheet stays open so
+      // the viewer can now spend coins to unlock this episode.
+      setUser((u) => (u ? { ...u, coins: data.coins, unlocked: data.unlocked } : u));
+      showToast(`+${data.reward ?? 30} coins`);
       return;
     }
     setUser((u) => (u ? { ...u, coins: data.coins, unlocked: data.unlocked } : u));
@@ -583,6 +591,7 @@ export default function PremKothaApp() {
         {unlockTarget && (
           <UnlockSheet series={unlockTarget.series} episode={unlockTarget.episode}
             lang={lang} L={L} coins={user?.coins ?? 0} vipPrice={settings.vipPriceBdt}
+            adCoinReward={settings.adCoinReward ?? 30}
             onClose={() => setUnlockTarget(null)}
             onUnlock={doUnlock}
             onVip={() => { setUnlockTarget(null); setPlaying(null); setPayPack("vip-monthly"); setRewardsTab("wallet"); setTab("rewards"); }} />
@@ -1547,6 +1556,7 @@ function SeriesSheet(props: {
 function UnlockSheet(props: {
   series: ApiSeries; episode: number; lang: Lang;
   L: ReturnType<typeof strings>; coins: number; vipPrice: number;
+  adCoinReward: number;
   onClose: () => void;
   onUnlock: (method: "coin" | "ad") => void;
   onVip: () => void;
@@ -1567,13 +1577,14 @@ function UnlockSheet(props: {
 
         {adPlaying ? (
           <RewardedAd watchingLabel={L.adWatching} fallbackLabel={L.adFallback}
-            onComplete={() => props.onUnlock("ad")}
+            onComplete={() => { setAdPlaying(false); props.onUnlock("ad"); }}
             onDismiss={() => setAdPlaying(false)} />
         ) : (
           <>
             <button className="unlock-opt" onClick={() => setAdPlaying(true)}>
               <span className="ic" style={{ background: "rgba(37,99,235,.2)", color: "#7db3ff" }}>{Icon.play(20)}</span>
-              <span>{L.unlockAd}<small>{num(AD_UNLOCK_SECONDS, lang)}s</small></span>
+              <span>{L.unlockAd} (+{num(props.adCoinReward, lang)} coins)
+                <small>{num(AD_UNLOCK_SECONDS, lang)}s</small></span>
             </button>
             <button className="unlock-opt" disabled={busy}
               onClick={() => { setBusy(true); props.onUnlock("coin"); }}>
@@ -1820,7 +1831,7 @@ function Rewards(props: {
   const [phone, setPhone] = useState("");
   const [trxId, setTrxId] = useState("");
   const [adPlaying, setAdPlaying] = useState(false);
-  const rewards = settings.checkinRewards?.length ? settings.checkinRewards : [20, 40, 60, 80, 100, 150, 250];
+  const rewards = settings.checkinRewards?.length ? settings.checkinRewards : [10, 20, 30, 40, 50, 60, 90];
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
   const checkedToday = user.lastCheckin === today;
 
@@ -1970,7 +1981,7 @@ function Rewards(props: {
               `${L.taskWatchAdSub} · ${L.adCoinLeft} ${adLeft} ${L.adCoinTimes}`,
               adLeft > 0 ? L.watch : L.claimed,
               () => setAdPlaying(true), adLeft <= 0,
-              `+${settings.adCoinReward ?? 5}`)}
+              `+${settings.adCoinReward ?? 30}`)}
             {taskRow(Icon.playCircle, L.taskWatchEpisode, L.taskWatchEpisodeSub,
               L.go, props.onDiscover)}
             {taskRow(Icon.flame, L.taskCheckin, L.taskCheckinSub,
@@ -2307,7 +2318,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 45.0.0 · {L.madeBy}</small>
+          <small>{L.version} 46.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
