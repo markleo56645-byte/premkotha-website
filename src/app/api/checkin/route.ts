@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const st = actor.state;
   const { action } = (await req.json().catch(() => ({}))) as { action?: string };
   const today = todayDhaka();
-  const rewards = db.settings.checkinRewards?.length ? db.settings.checkinRewards : [20,40,60,80,100,150,250];
+  const rewards = db.settings.checkinRewards?.length ? db.settings.checkinRewards : [10,20,30,40,50,60,90];
 
   if (action === "checkin") {
     if (st.lastCheckin === today) {
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   }
 
   if (action === "adCoin") {
-    const reward = db.settings.adCoinReward ?? 5;
+    const reward = db.settings.adCoinReward ?? 30;
     if (st.adCoinDay !== today) { st.adCoinDay = today; st.adCoinCount = 0; }
     if ((st.adCoinCount ?? 0) >= 10) {
       return NextResponse.json({ error: "ad_coin_limit", user: publicUser(actor) }, { status: 429 });
