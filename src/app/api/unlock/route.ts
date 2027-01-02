@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import { readDb, writeDb, resolveActor, isVipActive, episodeKey, publicUser } from "@/lib/store";
+import { readDb, writeDb, resolveActor, isVipActive, episodeKey, publicUser, todayDhaka } from "@/lib/store";
 import { resolveVideoUrl } from "@/lib/video";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Episode unlock — enforced on the server, never trusted from the browser.
- * method: "coin" (deduct coins) | "ad" (rewarded ad completed) | "vip" |
+ * method: "coin" (deduct coins) | "ad" (rewarded ad completed: grants
+ * coins to the wallet, does NOT unlock — v46) | "vip" |
  * "auto" (v9 auto-unlock: only when the viewer saved autoUnlock=true;
  * deducts coins like "coin", otherwise refuses — the client cannot
  * spend coins silently without that stored preference).
@@ -45,14 +46,28 @@ export async function POST(req: Request) {
       // Rewarded ad completed on the client (AdSense H5 rewarded when
       // configured; see components/RewardedAd.tsx). Web ads have no
       // server-side verification callback like AdMob SSV in the app.
-      // One rewarded ad unlocks 3 episodes: this one and the next two
-      // (v23, Mark's rule; first free episodes unchanged).
-      for (let n = ep.n; n <= ep.n + 2; n++) {
-        if (series.episodes.some((e) => e.n === n)) {
-          const k = episodeKey(series.id, n);
-          if (!st.unlocked.includes(k)) st.unlocked.push(k);
-        }
+      // v46 (Mark, 2027-01-02): one ad grants 30 coins to the wallet
+      // (settings.adCoinReward); it does NOT unlock episodes directly.
+      // The viewer then spends coins (20/episode) to unlock. Same
+      // 10/day cap as the Rewards-tab ad coin, shared counter.
+      const reward = db.settings.adCoinReward ?? 30;
+      const today = todayDhaka();
+      if (st.adCoinDay !== today) { st.adCoinDay = today; st.adCoinCount = 0; }
+      if ((st.adCoinCount ?? 0) >= 10) {
+        return NextResponse.json(
+          { error: "ad_coin_limit", coins: st.coins, user: publicUser(actor) },
+          { status: 429 });
       }
+      st.adCoinCount = (st.adCoinCount ?? 0) + 1;
+      st.coins += reward;
+      st.earnedCoins = (st.earnedCoins ?? 0) + reward;
+      await writeDb(db);
+      const res = NextResponse.json({
+        ok: true, reward, coins: st.coins, unlocked: st.unlocked,
+        user: publicUser(actor),
+      });
+      if (actor.setCookie) res.headers.append("Set-Cookie", actor.setCookie);
+      return res;
     } else if (method === "vip") {
       return NextResponse.json({ error: "vip_required" }, { status: 402 });
     } else {
