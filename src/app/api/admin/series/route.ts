@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     posterGradient: String(body.posterGradient || "linear-gradient(160deg,#1d4ed8,#db2777)"),
     posterUrl: body.posterUrl ? String(body.posterUrl) : undefined,
     freeEpisodes: Math.max(0, Number(body.freeEpisodes ?? 5) || 0),
-    coinCost: Math.max(1, Number(body.coinCost) || 10),
+    coinCost: Math.max(1, Number(body.coinCost) || 20),
     published: body.published !== false,
     views: "০", likes: "০",
     viewCount: 0, viewDays: {}, createdAt: new Date().toISOString(),
@@ -179,7 +179,7 @@ export async function PATCH(req: Request) {
   // updateSeries fields (poster URL/upload data URL, titles, hooks, rules)
   if (typeof body.published === "boolean") series.published = body.published;
   if (body.freeEpisodes !== undefined) series.freeEpisodes = Math.max(0, Number(body.freeEpisodes) || 0);
-  if (body.coinCost !== undefined) series.coinCost = Math.max(1, Number(body.coinCost) || 10);
+  if (body.coinCost !== undefined) series.coinCost = Math.max(1, Number(body.coinCost) || 20);
   if (body.posterUrl !== undefined) {
     const url = String(body.posterUrl);
     if (url.length > 3_000_000) {
