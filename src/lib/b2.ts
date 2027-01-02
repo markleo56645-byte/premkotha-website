@@ -8,8 +8,9 @@ import crypto from "crypto";
  * (public bucket needs a $1 card payment; Mark has no international
  * card). Stored episode/poster values are B2 keys with a "b2:" prefix,
  * e.g. "b2:premkotha/drama19/ep001.mp4". The server hands viewers a
- * short-lived S3 SigV4 presigned GET URL (Range/seek works on
- * presigned GET). Locked episode URLs are still withheld entirely.
+ * same-site signed media-proxy URL (v54, see media-proxy.ts);
+ * the server fetches from B2 with a presigned GET and caches.
+ * Locked episode URLs are still withheld entirely.
  *
  * Render env (Mark sets these; never in code/chat):
  *   B2_KEY_ID, B2_APPLICATION_KEY  (application key, bucket-scoped)
@@ -95,17 +96,6 @@ export function toB2Stored(raw: string): string {
   if (!raw || raw.startsWith("b2:")) return raw;
   const key = storedB2Key(raw);
   return key ? `b2:${key}` : raw;
-}
-
-/** Viewer URL for a stored episode/poster value. B2 keys become
- *  presigned GET URLs; anything else returns null (caller falls back
- *  to the legacy resolver). Empty string when B2 env is not set yet,
- *  so no unsigned/guessable URL ever leaks. */
-export function resolveB2Url(raw: string): string | null {
-  const key = storedB2Key(raw);
-  if (!key) return null;
-  const ttl = Number(process.env.B2_SIGNED_TTL || 21600);
-  return b2Presign("GET", key, Number.isFinite(ttl) && ttl > 0 ? ttl : 21600);
 }
 
 /** Server-side existence check via presigned HEAD (migration resume). */

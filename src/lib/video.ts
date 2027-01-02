@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { resolveB2Url } from "./b2";
+import { resolveProxyUrl } from "./media-proxy";
 
 /**
  * Video CDN readiness (v3).
@@ -49,8 +49,9 @@ function signBunny(url: URL): string {
 /** Resolve a stored episode URL into the URL sent to the viewer. */
 export function resolveVideoUrl(raw: string): string {
   if (!raw) return "";
-  // v52: B2 private bucket keys (and legacy Cloudinary URLs) -> presigned GET.
-  const b2 = resolveB2Url(raw);
+  // v54: B2 keys -> same-site signed media-proxy URL (disk cache;
+  // B2 free download cap). Locked URLs still withheld by callers.
+  const b2 = resolveProxyUrl(raw);
   if (b2 !== null) return b2;
   const base = cdnBase();
   let absolute: string;
@@ -82,9 +83,9 @@ export function videoCdnOrigin(): string {
   }
 }
 
-/** Poster URL for viewers: B2 keys -> presigned GET, data:/external as-is. */
+/** Poster URL for viewers: B2 keys -> media-proxy URL, data:/external as-is. */
 export function resolvePosterUrl(raw?: string): string | undefined {
   if (!raw) return undefined;
-  const b2 = resolveB2Url(raw);
+  const b2 = resolveProxyUrl(raw);
   return b2 !== null ? (b2 || undefined) : raw;
 }
