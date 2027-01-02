@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readDb, writeDb, resolveActor, isVipActive, publicUser, googleEnabled, dbMode, viewsInDays } from "@/lib/store";
-import { resolveVideoUrl } from "@/lib/video";
+import { resolveVideoUrl, resolvePosterUrl } from "@/lib/video";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +52,7 @@ export async function GET(req: Request) {
         id: x.id, titleBn: x.titleBn, titleHi: x.titleHi,
         hookBn: x.hookBn, hookHi: x.hookHi,
         genreBn: x.genreBn, genreHi: x.genreHi, lang: x.lang,
-        posterGradient: x.posterGradient, posterUrl: x.posterUrl,
+        posterGradient: x.posterGradient, posterUrl: resolvePosterUrl(x.posterUrl),
         freeEpisodes: x.freeEpisodes, coinCost: x.coinCost,
         createdAt: x.createdAt,
         viewCount: x.viewCount ?? 0,
@@ -65,7 +65,7 @@ export async function GET(req: Request) {
     }
     const { viewDays: _buckets, ...pub } = x;
     return {
-      ...pub,
+      ...pub, posterUrl: resolvePosterUrl(x.posterUrl),
       // Real counted views (v9) — never the legacy seed display strings.
       viewCount: x.viewCount ?? 0,
       likeCount: x.likeCount ?? 0,
