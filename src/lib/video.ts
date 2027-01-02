@@ -15,6 +15,30 @@ import { B2_KEY_RE, storedB2Key } from "./b2";
  */
 const IMAGEKIT_BASE = "https://ik.imagekit.io/soooc9gvb";
 
+/**
+ * Gcore signed delivery for coin/VIP-unlocked episodes (v56).
+ * Origin is the same private B2 bucket; Gcore caches at the edge
+ * (1TB/mo free) so unlocked plays don't hit the B2 Class B cap or
+ * the Render proxy. Secure-token URL:
+ *   https://<domain>/premkotha/dramaN/epNNN.mp4?md5=<token>&expires=<exp>
+ *   token = base64url(md5(`${expires}${path} ${secret}`)) no padding
+ * Expiry 6h rounded up to next hour (stable within the hour, like
+ * media-proxy). Env GCORE_CDN_DOMAIN + GCORE_TOKEN_KEY; when either
+ * is missing, fall back to the v54 media proxy.
+ */
+function gcoreSignedUrl(raw: string): string | null {
+  const domain = (process.env.GCORE_CDN_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const secret = process.env.GCORE_TOKEN_KEY || "";
+  if (!domain || !secret) return null;
+  const key = storedB2Key(raw);
+  if (!key || !B2_KEY_RE.test(key)) return null;
+  const path = `/${key}`;
+  const expires = Math.ceil((Date.now() / 1000 + 6 * 3600) / 3600) * 3600;
+  const token = crypto.createHash("md5").update(`${expires}${path} ${secret}`).digest("base64")
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `https://${domain}${path}?md5=${token}&expires=${expires}`;
+}
+
 /** Public ImageKit URL for a stored B2 key, or null when not a B2 key. */
 function imageKitUrl(raw: string): string | null {
   const key = storedB2Key(raw);
@@ -69,15 +93,18 @@ function signBunny(url: URL): string {
 
 /** Resolve a stored episode URL into the URL sent to the viewer.
  *  free=true (episode within the series' free count) -> public
- *  ImageKit URL; otherwise (coin/VIP unlock) -> v54 media proxy. */
+ *  ImageKit URL; otherwise (coin/VIP unlock) -> Gcore signed URL
+ *  when configured, else v54 media proxy. */
 export function resolveVideoUrl(raw: string, free = false): string {
   if (!raw) return "";
   if (free) {
     const ik = imageKitUrl(raw);
     if (ik) return ik;
   }
-  // v54: B2 keys -> same-site signed media-proxy URL (disk cache;
-  // B2 free download cap). Locked URLs still withheld by callers.
+  // v56: unlocked B2 keys -> Gcore signed CDN URL when env present.
+  const gcore = gcoreSignedUrl(raw);
+  if (gcore) return gcore;
+  // v54 fallback: B2 keys -> same-site signed media-proxy URL.
   const b2 = resolveProxyUrl(raw);
   if (b2 !== null) return b2;
   const base = cdnBase();
