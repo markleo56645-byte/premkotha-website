@@ -591,7 +591,7 @@ export default function PremKothaApp() {
         {unlockTarget && (
           <UnlockSheet series={unlockTarget.series} episode={unlockTarget.episode}
             lang={lang} L={L} coins={user?.coins ?? 0} vipPrice={settings.vipPriceBdt}
-            adCoinReward={settings.adCoinReward ?? 30}
+            adCoinReward={settings.adCoinReward ?? 25}
             onClose={() => setUnlockTarget(null)}
             onUnlock={doUnlock}
             onVip={() => { setUnlockTarget(null); setPlaying(null); setPayPack("vip-monthly"); setRewardsTab("wallet"); setTab("rewards"); }} />
@@ -1981,7 +1981,7 @@ function Rewards(props: {
               `${L.taskWatchAdSub} · ${L.adCoinLeft} ${adLeft} ${L.adCoinTimes}`,
               adLeft > 0 ? L.watch : L.claimed,
               () => setAdPlaying(true), adLeft <= 0,
-              `+${settings.adCoinReward ?? 30}`)}
+              `+${settings.adCoinReward ?? 25}`)}
             {taskRow(Icon.playCircle, L.taskWatchEpisode, L.taskWatchEpisodeSub,
               L.go, props.onDiscover)}
             {taskRow(Icon.flame, L.taskCheckin, L.taskCheckinSub,
@@ -2318,7 +2318,7 @@ function Profile(props: {
         <LogoMark size={25} />
         <div>
           <b>Prem<span className="kotha">Kotha</span></b>
-          <small>{L.version} 46.0.0 · {L.madeBy}</small>
+          <small>{L.version} 47.0.0 · {L.madeBy}</small>
         </div>
       </div>
     </div>
