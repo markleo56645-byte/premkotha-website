@@ -2,7 +2,7 @@
    Rules: never cache /api or /admin (login, coin, VIP stay live);
    HTML/navigation network-first with no-store (never a stale shell);
    hashed Next.js assets cache-first; posters/icons cache-first. */
-const VERSION = "premkotha-v54";
+const VERSION = "premkotha-v55";
 const STATIC_CACHE = VERSION + "-static";
 const IMAGE_CACHE = VERSION + "-images";
 const PAGE_CACHE = VERSION + "-pages";
@@ -34,7 +34,8 @@ self.addEventListener("fetch", (e) => {
   // v37: Cloudinary POSTER images cache-first (repeat opens / tab
   // switches fetch no poster bytes). Video (/video/upload/) is never
   // cached — streaming stays live and storage stays small.
-  if (url.hostname === "res.cloudinary.com" && url.pathname.includes("/image/upload/")) {
+  if ((url.hostname === "res.cloudinary.com" && url.pathname.includes("/image/upload/")) ||
+      (url.hostname === "ik.imagekit.io" && url.pathname.endsWith(".jpg"))) {
     e.respondWith(
       caches.match(e.request, { cacheName: IMAGE_CACHE }).then(
         (hit) =>
