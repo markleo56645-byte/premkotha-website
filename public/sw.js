@@ -2,7 +2,7 @@
    Rules: never cache /api or /admin (login, coin, VIP stay live);
    HTML/navigation network-first with no-store (never a stale shell);
    hashed Next.js assets cache-first; posters/icons cache-first. */
-const VERSION = "premkotha-v46";
+const VERSION = "premkotha-v47";
 const STATIC_CACHE = VERSION + "-static";
 const IMAGE_CACHE = VERSION + "-images";
 const PAGE_CACHE = VERSION + "-pages";
